@@ -670,8 +670,12 @@ void CVulkanBridge::DestroyFrames()
 
 bool CVulkanBridge::ContextReset()
 {
-  if (!m_requested || m_created)
+  if (!m_requested || (m_created && !m_contextDestroyed))
     return true;
+
+  // Kodi destroyed the context while the game kept running
+  if (m_created)
+    Teardown(true);
 
   if (!LoadLibraries() || !CreateDevice() || !CreateFrames())
   {
@@ -703,9 +707,21 @@ bool CVulkanBridge::ContextReset()
   return true;
 }
 
+// A core can use the device until retro_unload_game() returns, so only what
+// lives in the GL context goes now
 void CVulkanBridge::ContextDestroy()
 {
-  if (m_requested)
+  if (!m_created || m_contextDestroyed)
+    return;
+
+  for (Frame& frame : m_frames)
+    ReleaseGl(frame);
+  m_contextDestroyed = true;
+}
+
+void CVulkanBridge::GameUnloaded()
+{
+  if (m_created)
     Teardown(true);
 }
 
@@ -737,6 +753,7 @@ void CVulkanBridge::Teardown(bool coreLoaded)
   m_signalSemaphore = VK_NULL_HANDLE;
   m_interface = {};
   m_created = false;
+  m_contextDestroyed = false;
 }
 
 // Kodi can drop the context without destroying it, then the core is unloaded
@@ -886,7 +903,7 @@ bool CVulkanBridge::CreateExportImage(Frame& frame, unsigned int width, unsigned
   return true;
 }
 
-void CVulkanBridge::DestroyExportImage(Frame& frame)
+void CVulkanBridge::ReleaseGl(Frame& frame)
 {
   if (m_gl && m_gl->GetCurrentContext() != EGL_NO_CONTEXT)
   {
@@ -903,6 +920,11 @@ void CVulkanBridge::DestroyExportImage(Frame& frame)
   frame.framebuffer = 0;
   frame.texture = 0;
   frame.eglImage = nullptr;
+}
+
+void CVulkanBridge::DestroyExportImage(Frame& frame)
+{
+  ReleaseGl(frame);
 
   if (frame.image)
     m_vk->DestroyImage(m_device, frame.image, nullptr);
@@ -975,7 +997,7 @@ bool CVulkanBridge::Present(unsigned int width, unsigned int height, uintptr_t f
     return false;
 
   // nothing to copy, but the core's work and semaphore still go out
-  if (!m_haveImage || width == 0 || height == 0 || framebuffer == 0)
+  if (m_contextDestroyed || !m_haveImage || width == 0 || height == 0 || framebuffer == 0)
   {
     SubmitCoreWork();
     return false;

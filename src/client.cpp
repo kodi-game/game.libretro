@@ -15,6 +15,7 @@
 #include "libretro/LibretroEnvironment.h"
 #include "log/Log.h"
 #include "log/LogAddon.h"
+#include "video/vulkan/IVulkanBridge.h"
 #include "GameInfoLoader.h"
 
 #include "client.h"
@@ -340,6 +341,7 @@ GAME_ERROR CGameLibRetro::UnloadGame()
 
   CCheevos::Get().Deinitialize();
   m_client.retro_unload_game();
+  VulkanBridge().GameUnloaded();
   m_contentLoaded = false;
 
   CLibretroEnvironment::Get().CloseStreams();
