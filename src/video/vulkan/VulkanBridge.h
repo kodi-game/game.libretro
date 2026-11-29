@@ -36,6 +36,7 @@ namespace LIBRETRO
 
     bool ContextReset() override;
     void ContextDestroy() override;
+    void GameUnloaded() override;
     const retro_hw_render_interface* Interface() const override;
 
     bool Present(unsigned int width, unsigned int height, uintptr_t framebuffer) override;
@@ -64,6 +65,7 @@ namespace LIBRETRO
     };
 
     void Teardown(bool coreLoaded);
+    void ReleaseGl(Frame& frame);
     bool LoadLibraries();
     bool CreateInstance(const VkApplicationInfo* appInfo, bool byCore);
     std::vector<uint64_t> SharedModifiers(VkPhysicalDevice gpu);
@@ -101,6 +103,7 @@ namespace LIBRETRO
     bool m_requested = false;
     bool m_loadFailed = false;
     bool m_created = false;
+    bool m_contextDestroyed = false;
     const retro_hw_render_context_negotiation_interface_vulkan* m_negotiation = nullptr;
     bool m_deviceByCore = false;
 

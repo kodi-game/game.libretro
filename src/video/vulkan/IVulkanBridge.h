@@ -46,9 +46,14 @@ namespace LIBRETRO
     virtual bool ContextReset() = 0;
 
     /*!
-     * \brief Tear the bridge down as Kodi destroys the context
+     * \brief Free what lives in the GL context as Kodi destroys it
      */
     virtual void ContextDestroy() = 0;
+
+    /*!
+     * \brief Tear the bridge down once the core has unloaded its game
+     */
+    virtual void GameUnloaded() = 0;
 
     /*!
      * \return The retro_hw_render_interface_vulkan, or nullptr while the bridge isn't running

@@ -22,6 +22,7 @@ public:
   void SetNegotiation(const retro_hw_render_context_negotiation_interface*) override {}
   bool ContextReset() override { return true; }
   void ContextDestroy() override {}
+  void GameUnloaded() override {}
   const retro_hw_render_interface* Interface() const override { return nullptr; }
   bool Present(unsigned int, unsigned int, uintptr_t) override { return false; }
   void Dupe() override {}
