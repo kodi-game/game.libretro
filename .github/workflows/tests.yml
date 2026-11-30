@@ -3,7 +3,7 @@ name: Regression tests
 on:
   pull_request:
   push:
-    branches: [Piers, retroplayer-piers]
+    branches: [Piers, retroplayer-piers, Q]
 
 permissions:
   contents: read
