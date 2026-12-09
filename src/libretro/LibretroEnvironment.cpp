@@ -43,6 +43,14 @@ bool RequestFastForward(Instance& instance, const retro_fastforwarding_override*
   else
     return false;
 }
+
+// SetSerializationQuirks() arrived in game API 8.8.0, with libretro's values
+template<typename Instance>
+void SetSerializationQuirks(Instance& instance, uint64_t quirks)
+{
+  if constexpr (requires { instance.SetSerializationQuirks(uint64_t{}); })
+    instance.SetSerializationQuirks(quirks);
+}
 } // namespace
 
 namespace LIBRETRO
@@ -700,6 +708,7 @@ bool CLibretroEnvironment::EnvironmentCallback(unsigned int cmd, void *data)
     if (typedData)
     {
       uint64_t quirks = *typedData;
+      SetSerializationQuirks(*m_addon, quirks);
 
       kodi::Log(ADDON_LOG_INFO, "------------------------------------------------------------");
       kodi::Log(ADDON_LOG_INFO, "Libretro serialization quirks:");
@@ -714,7 +723,8 @@ bool CLibretroEnvironment::EnvironmentCallback(unsigned int cmd, void *data)
       if (quirks & RETRO_SERIALIZATION_QUIRK_CORE_VARIABLE_SIZE)
         kodi::Log(ADDON_LOG_INFO, "  VARIABLE_SIZE - Serialization size may change within a session");
 
-      // TODO: We don't support variable serialization size
+      // Kodi asks for the size before each savestate, but rewind and run-ahead
+      // still need one size for the whole session
       quirks &= ~RETRO_SERIALIZATION_QUIRK_FRONT_VARIABLE_SIZE;
 
       if (quirks & RETRO_SERIALIZATION_QUIRK_SINGLE_SESSION)
