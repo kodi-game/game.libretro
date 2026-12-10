@@ -15,6 +15,7 @@
 #include "libretro/LibretroEnvironment.h"
 #include "log/Log.h"
 #include "log/LogAddon.h"
+#include "video/vulkan/IVulkanBridge.h"
 #include "GameInfoLoader.h"
 
 #include "client.h"
@@ -300,7 +301,11 @@ bool CGameLibRetro::LoadGameInternal(const retro_game_info* gameInfo)
 {
   auto& environment = CLibretroEnvironment::Get();
   CCheevos::Get().Deinitialize();
-  environment.ResetLoadState();
+  if (!environment.ResetLoadState())
+  {
+    environment.CloseStreams();
+    return false;
+  }
   m_memory.BeginContent();
 
   // A core missing its BIOS usually just fails to load, so watch what it looks for
@@ -336,6 +341,7 @@ GAME_ERROR CGameLibRetro::UnloadGame()
 
   CCheevos::Get().Deinitialize();
   m_client.retro_unload_game();
+  VulkanBridge().GameUnloaded();
   m_contentLoaded = false;
 
   CLibretroEnvironment::Get().CloseStreams();
