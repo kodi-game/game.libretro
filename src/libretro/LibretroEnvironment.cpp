@@ -43,6 +43,14 @@ bool RequestFastForward(Instance& instance, const retro_fastforwarding_override*
   else
     return false;
 }
+
+// SetSerializeSizeVariable() arrived in game API 8.8.0
+template<typename Instance>
+void SetSerializeSizeVariable(Instance& instance, bool variable)
+{
+  if constexpr (requires { instance.SetSerializeSizeVariable(true); })
+    instance.SetSerializeSizeVariable(variable);
+}
 } // namespace
 
 namespace LIBRETRO
@@ -713,8 +721,10 @@ bool CLibretroEnvironment::EnvironmentCallback(unsigned int cmd, void *data)
 
       if (quirks & RETRO_SERIALIZATION_QUIRK_CORE_VARIABLE_SIZE)
         kodi::Log(ADDON_LOG_INFO, "  VARIABLE_SIZE - Serialization size may change within a session");
+      SetSerializeSizeVariable(*m_addon, (quirks & RETRO_SERIALIZATION_QUIRK_CORE_VARIABLE_SIZE) != 0);
 
-      // TODO: We don't support variable serialization size
+      // Kodi asks for the size before each savestate, but rewind and run-ahead
+      // still need one size for the whole session
       quirks &= ~RETRO_SERIALIZATION_QUIRK_FRONT_VARIABLE_SIZE;
 
       if (quirks & RETRO_SERIALIZATION_QUIRK_SINGLE_SESSION)
