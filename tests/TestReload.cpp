@@ -449,6 +449,7 @@ int main(int argc, char** argv)
   const bool olderKodi = std::strcmp(scenario, "core_name_older_kodi") == 0;
   const bool testUnnamedHardcore = std::strcmp(scenario, "hardcore_unnamed_core") == 0;
   const bool testAudioThread = std::strcmp(scenario, "audio_core_thread") == 0;
+  const bool testAudioCallback = std::strcmp(scenario, "audio_callback") == 0;
   const bool testVfs = std::strcmp(scenario, "vfs_v5") == 0;
   const bool testKeptGameInfo = std::strcmp(scenario, "reset_keeps_game_info") == 0;
   const bool testShutdown = std::strcmp(scenario, "speculative_shutdown") == 0;
@@ -476,6 +477,7 @@ int main(int argc, char** argv)
   core.growGeometry = testGrowth;
   geometryGrowth = testGrowth;
   core.audioThread = testAudioThread;
+  core.audioCallback = testAudioCallback;
   slowAudioClose = testAudioThread;
   void* library = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
   if (!library)
@@ -1576,6 +1578,28 @@ int main(int argc, char** argv)
       Require(streams.empty(), "audio after unload reopened a stream");
     }
     std::puts("PASS: audio from a core's own thread stays out of a closing stream");
+  }
+  else if (testAudioCallback)
+  {
+    for (unsigned cycle = 0; cycle < 2; ++cycle)
+    {
+      const bool standalone = cycle == 1;
+      const GAME_ERROR loaded = standalone ? gameFunctions.LoadStandalone(&game)
+                                           : gameFunctions.LoadGame(&game, "reload.test");
+      Require(loaded == GAME_ERROR_NO_ERROR, "audio callback load failed");
+      Require(core.audioEnabled, "the core's audio callback wasn't enabled after load");
+      // Like Kodi, which asks for audio after each frame
+      Require(gameFunctions.RunFrame(&game) == GAME_ERROR_NO_ERROR, "running a frame failed");
+      Require(gameFunctions.AudioAvailable(&game) == GAME_ERROR_NO_ERROR,
+              "asking for audio failed");
+      Require(audioPackets == cycle + 1, "the core's audio callback gave no audio");
+      Require(gameFunctions.UnloadGame(&game) == GAME_ERROR_NO_ERROR, "unloading failed");
+      Require(!core.audioEnabled && core.audioDisables == cycle + 1,
+              "the core's audio callback wasn't disabled when the game unloaded");
+    }
+    Require(core.audioDisablesAfterUnload == 0,
+            "the core's audio callback was disabled after the core unloaded the game");
+    std::printf("PASS: %s\n", scenario);
   }
 #if defined(HAVE_GAME_RUNAHEAD_API)
   else if (testShutdown)
