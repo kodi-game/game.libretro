@@ -72,10 +72,6 @@ CGameLibRetro::CGameLibRetro()
 
 CGameLibRetro::~CGameLibRetro()
 {
-  /* TODO
-  m_clientBridge.AudioEnable(false);
-  */
-
   CInputManager::Get().ClosePorts();
 
   // Drain rc_client callbacks and destroy derived RAM pointers while the core
@@ -184,11 +180,6 @@ ADDON_STATUS CGameLibRetro::Create()
       esyslog("CORE: VFS support doesn't match addon.xml: %s", SupportsVFS() ? "true" : "false");
       throw ADDON_STATUS_PERMANENT_FAILURE;
     }
-
-    /* TODO
-    // Initialize libretro's extended audio interface
-    m_clientBridge.AudioEnable(true);
-    */
   }
   catch (const ADDON_STATUS& status)
   {
@@ -313,6 +304,7 @@ bool CGameLibRetro::LoadGameInternal(const retro_game_info* gameInfo)
   if (loaded)
   {
     m_contentLoaded = true;
+    m_clientBridge.AudioEnable(true);
     return true;
   }
 
@@ -335,6 +327,7 @@ GAME_ERROR CGameLibRetro::UnloadGame()
   GAME_ERROR error = GAME_ERROR_FAILED;
 
   CCheevos::Get().Deinitialize();
+  m_clientBridge.AudioEnable(false);
   m_client.retro_unload_game();
   m_contentLoaded = false;
 
@@ -505,9 +498,6 @@ GAME_ERROR CGameLibRetro::HwContextDestroy()
  *
  * This extended interface is not recommended for use with emulators which
  * have highly synchronous audio.
- *
- * This function is not part of the Game API yet. It has been implemented
- * here in case a libretro core requires the extended audio interface.
  */
 GAME_ERROR CGameLibRetro::AudioAvailable()
 {

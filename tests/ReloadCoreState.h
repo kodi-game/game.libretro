@@ -52,6 +52,10 @@ struct ReloadCoreState
   unsigned unloads{};
   bool deinitializedWithContent{};
   bool audioThread{};
+  bool audioCallback{};
+  bool audioEnabled{};
+  unsigned audioDisables{};
+  unsigned audioDisablesAfterUnload{};
   bool keepGameInfo{};
   bool resetFoundGameInfo{};
   bool shutdownOnRun{};
