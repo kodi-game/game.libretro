@@ -31,6 +31,24 @@ const retro_game_info* keptInfo = nullptr;
 retro_game_info keptCopy{};
 // Every game's data the core was told persists
 std::vector<std::pair<const uint8_t*, size_t>> persistentData;
+// Like xemu, which only writes audio when asked, and only once it's enabled
+retro_audio_callback audioCallback{
+    []
+    {
+      static const int16_t samples[] = {100, -100, 200, -200};
+      if (state.audioEnabled)
+        audio(samples, 2);
+    },
+    [](bool enabled)
+    {
+      state.audioEnabled = enabled;
+      if (!enabled)
+      {
+        ++state.audioDisables;
+        if (!loaded)
+          ++state.audioDisablesAfterUnload;
+      }
+    }};
 
 void PublishMemoryMap(bool invalid = false)
 {
@@ -55,6 +73,9 @@ bool test_core_environment(unsigned command, void* data) { return environment(co
 void retro_set_environment(retro_environment_t callback)
 {
   environment = callback;
+  // Like EasyRPG, which registers it before any game
+  if (state.audioCallbackAtStart)
+    environment(RETRO_ENVIRONMENT_SET_AUDIO_CALLBACK, &audioCallback);
   if (state.contentOverride)
   {
     // Upper case and listed twice: case doesn't matter, and the first listing counts
@@ -170,7 +191,8 @@ void retro_run()
     static const uint16_t pixels[] = {0x7c00, 0x03e0, 0x001f, 0x7fff};
     static const int16_t samples[] = {100, -100, 200, -200};
     video(pixels, 2, 2, 2 * sizeof(uint16_t));
-    audio(samples, 2);
+    if (!state.audioCallback)
+      audio(samples, 2);
   }
 }
 size_t retro_serialize_size()
@@ -272,6 +294,14 @@ bool retro_load_game(const retro_game_info* info)
     if (state.softwareAfterFailure)
       state.hardware = false;
     return false;
+  }
+  if (state.audioCallback)
+  {
+    if (!environment(RETRO_ENVIRONMENT_SET_AUDIO_CALLBACK, &audioCallback))
+      return false;
+    // Like xemu, which can still fail after registering it
+    if (state.failAfterAudioCallback)
+      return false;
   }
   if (state.audioThread)
   {
