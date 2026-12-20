@@ -8,6 +8,9 @@
 #pragma once
 
 #include "filesystem/MissingFileWatcher.h"
+#include "input/ButtonMapper.h"
+#include "input/ControllerTopology.h"
+#include "input/InputManager.h"
 #include "libretro/ClientBridge.h"
 #include "libretro/LibretroDLL.h"
 #include "memory/LibretroMemory.h"
@@ -16,6 +19,7 @@
 
 #include <kodi/addon-instance/Game.h>
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -34,6 +38,13 @@ class ATTR_DLL_LOCAL CGameLibRetro
 public:
   CGameLibRetro();
   ~CGameLibRetro() override;
+
+  /*!
+   * \brief The instance libretro's callbacks reach, as they carry no context
+   *
+   * \return Null outside the instance's lifetime
+   */
+  static CGameLibRetro* Current() { return s_current; }
 
   ADDON_STATUS Create() override;
   ADDON_STATUS SetSetting(const std::string& settingName, const kodi::addon::CSettingValue& settingValue) override;
@@ -123,6 +134,9 @@ public:
   LIBRETRO::CSettings& Settings() { return m_settings; }
   const LIBRETRO::CSettings& Settings() const { return m_settings; }
 
+  LIBRETRO::CInputManager& Input() { return m_input; }
+  LIBRETRO::CButtonMapper& ButtonMapper() { return m_buttonMapper; }
+
   /*!
    * \brief Take a core's overrides for how files of some types are loaded
    */
@@ -144,12 +158,17 @@ private:
   GAME_ERROR LoadFailure();
   void ReleaseGameInfo();
 
+  static inline std::atomic<CGameLibRetro*> s_current{nullptr};
+
   LIBRETRO::Timer                         m_timer;
   LIBRETRO::CLibretroDLL                  m_client;
   // The DLL must outlive the memory component's borrowed core functions.
   LIBRETRO::CLibretroMemory               m_memory;
   LIBRETRO::CClientBridge                 m_clientBridge;
   LIBRETRO::CSettings                     m_settings;
+  LIBRETRO::CButtonMapper                 m_buttonMapper;
+  LIBRETRO::CControllerTopology           m_topology;
+  LIBRETRO::CInputManager                 m_input;
   std::vector<LIBRETRO::CGameInfoLoader*> m_gameInfo;
   // Games whose data a core was told persists, kept until retro_deinit() returns
   std::vector<LIBRETRO::CGameInfoLoader*> m_persistentGameInfo;

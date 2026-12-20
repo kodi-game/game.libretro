@@ -139,6 +139,10 @@ void CFrontendBridge::InputPoll(void)
 
 int16_t CFrontendBridge::InputState(unsigned int port, unsigned int device, unsigned int index, unsigned int id)
 {
+  CGameLibRetro* addon = CGameLibRetro::Current();
+  if (addon == nullptr)
+    return 0;
+
   int16_t inputState = 0;
 
   // According to libretro.h, device should already be masked, but just in case
@@ -157,13 +161,13 @@ int16_t CFrontendBridge::InputState(unsigned int port, unsigned int device, unsi
     {
       for (unsigned int buttonId = 0; buttonId <= RETRO_DEVICE_ID_JOYPAD_R3; ++buttonId)
       {
-        if (CInputManager::Get().ButtonState(device, port, buttonId))
+        if (addon->Input().ButtonState(device, port, buttonId))
           inputState |= (1 << buttonId);
       }
     }
     else
     {
-      inputState = CInputManager::Get().ButtonState(device, port, id) ? 1 : 0;
+      inputState = addon->Input().ButtonState(device, port, id) ? 1 : 0;
     }
     break;
 
@@ -175,14 +179,14 @@ int16_t CFrontendBridge::InputState(unsigned int port, unsigned int device, unsi
     switch (id)
     {
       case RETRO_DEVICE_ID_MOUSE_X:
-        inputState = CInputManager::Get().DeltaX(device, port);
+        inputState = addon->Input().DeltaX(device, port);
         break;
       case RETRO_DEVICE_ID_MOUSE_Y:
-        inputState = CInputManager::Get().DeltaY(device, port);
+        inputState = addon->Input().DeltaY(device, port);
         break;
       default:
       {
-        inputState = CInputManager::Get().ButtonState(device, port, id) ? 1 : 0;
+        inputState = addon->Input().ButtonState(device, port, id) ? 1 : 0;
         break;
       }
     }
@@ -194,12 +198,12 @@ int16_t CFrontendBridge::InputState(unsigned int port, unsigned int device, unsi
 
     if (index == RETRO_DEVICE_INDEX_ANALOG_BUTTON)
     {
-      value = CInputManager::Get().AnalogButtonState(port, id);
+      value = addon->Input().AnalogButtonState(port, id);
     }
     else
     {
       float x, y;
-      if (CInputManager::Get().AnalogStickState(port, index, x, y))
+      if (addon->Input().AnalogStickState(port, index, x, y))
       {
         if (id == RETRO_DEVICE_ID_ANALOG_X)
         {
@@ -220,7 +224,7 @@ int16_t CFrontendBridge::InputState(unsigned int port, unsigned int device, unsi
   case RETRO_DEVICE_POINTER:
   {
     float x, y;
-    if (CInputManager::Get().AbsolutePointerState(port, index, x, y))
+    if (addon->Input().AbsolutePointerState(port, index, x, y))
     {
       if (id == RETRO_DEVICE_ID_POINTER_X)
       {
@@ -263,13 +267,14 @@ retro_proc_address_t CFrontendBridge::HwGetProcAddress(const char *sym)
 
 bool CFrontendBridge::RumbleSetState(unsigned int port, retro_rumble_effect effect, uint16_t strength)
 {
-  if (!CLibretroEnvironment::Get().GetAddon())
+  CGameLibRetro* addon = CGameLibRetro::Current();
+  if (addon == nullptr)
     return false;
 
-  std::string controllerId  = CInputManager::Get().ControllerID(port);
-  std::string address       = CInputManager::Get().GetAddress(port);
+  std::string controllerId  = addon->Input().ControllerID(port);
+  std::string address       = addon->Input().GetAddress(port);
   std::string libretroMotor = LibretroTranslator::GetMotorName(effect);
-  std::string featureName   = CButtonMapper::Get().GetControllerFeature(controllerId, libretroMotor);
+  std::string featureName   = addon->ButtonMapper().GetControllerFeature(controllerId, libretroMotor);
   float       magnitude     = static_cast<float>(strength) / MAX_RUMBLE_STRENGTH;
 
   if (controllerId.empty() || address.empty() || featureName.empty())
@@ -283,7 +288,7 @@ bool CFrontendBridge::RumbleSetState(unsigned int port, retro_rumble_effect effe
   eventStruct.feature_name    = featureName.c_str();
   eventStruct.motor.magnitude = CONSTRAIN(magnitude, 0.0f, 1.0f);
 
-  CLibretroEnvironment::Get().GetAddon()->KodiInputEvent(eventStruct);
+  addon->KodiInputEvent(eventStruct);
   return true;
 }
 
@@ -298,9 +303,13 @@ void CFrontendBridge::LedSetState(int led, int state)
 
 bool CFrontendBridge::SensorSetState(unsigned port, retro_sensor_action action, unsigned rate)
 {
+  CGameLibRetro* addon = CGameLibRetro::Current();
+  if (addon == nullptr)
+    return false;
+
   const bool bEnabled = (action == RETRO_SENSOR_ACCELEROMETER_ENABLE);
 
-  CInputManager::Get().EnableAnalogSensors(port, bEnabled);
+  addon->Input().EnableAnalogSensors(port, bEnabled);
 
 #if defined(HAVE_GAME_MOTION_API)
   switch (action)
@@ -313,8 +322,8 @@ bool CFrontendBridge::SensorSetState(unsigned port, retro_sensor_action action, 
     // the start. Saying so for any other port would make a core like Dolphin
     // take a still reading over its own emulated motion.
     game_motion_event motion;
-    return CInputManager::Get().MotionState(port, motion) ||
-           CInputManager::Get().HasMotionProfile(port);
+    return addon->Input().MotionState(port, motion) ||
+           addon->Input().HasMotionProfile(port);
   }
   default:
     break;
@@ -326,6 +335,10 @@ bool CFrontendBridge::SensorSetState(unsigned port, retro_sensor_action action, 
 
 float CFrontendBridge::SensorGetInput(unsigned port, unsigned id)
 {
+  CGameLibRetro* addon = CGameLibRetro::Current();
+  if (addon == nullptr)
+    return 0.0f;
+
 #if defined(HAVE_GAME_MOTION_API)
   constexpr float STANDARD_GRAVITY = 9.80665f;
 
@@ -333,8 +346,8 @@ float CFrontendBridge::SensorGetInput(unsigned port, unsigned id)
   // towards you. libretro's are those of a device at rest on a table: Y away
   // from you and Z up, as Dolphin reads them.
   game_motion_event motion;
-  bool bHasMotion = CInputManager::Get().MotionState(port, motion);
-  if (!bHasMotion && CInputManager::Get().HasMotionProfile(port))
+  bool bHasMotion = addon->Input().MotionState(port, motion);
+  if (!bHasMotion && addon->Input().HasMotionProfile(port))
   {
     // At rest until the controller sends a reading
     motion = {};
@@ -366,7 +379,7 @@ float CFrontendBridge::SensorGetInput(unsigned port, unsigned id)
   float axisState = 0.0f;
 
   float x, y, z;
-  if (CInputManager::Get().AccelerometerState(port, x, y, z))
+  if (addon->Input().AccelerometerState(port, x, y, z))
   {
     switch (id)
     {

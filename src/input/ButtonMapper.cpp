@@ -32,19 +32,13 @@ CButtonMapper::CButtonMapper(void)
 {
 }
 
-CButtonMapper& CButtonMapper::Get(void)
-{
-  static CButtonMapper _instance;
-  return _instance;
-}
-
-bool CButtonMapper::LoadButtonMap(void)
+bool CButtonMapper::LoadButtonMap(CLibretroEnvironment& environment)
 {
   bool bSuccess = false;
 
   m_devices.clear();
 
-  std::string strFilename = CLibretroEnvironment::Get().GetResourcePath(BUTTONMAP_XML);
+  std::string strFilename = environment.GetResourcePath(BUTTONMAP_XML);
   if (strFilename.empty())
   {
     esyslog("Could not locate buttonmap \"%s\"", BUTTONMAP_XML);

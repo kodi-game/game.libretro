@@ -24,11 +24,13 @@ CLibretroDevice::CLibretroDevice() :
 {
 }
 
-CLibretroDevice::CLibretroDevice(const std::string &controllerId)
+CLibretroDevice::CLibretroDevice(const std::string &controllerId,
+                                 CButtonMapper& buttonMapper,
+                                 CClientBridge& clientBridge)
   : m_controllerId(controllerId),
-    m_type(CButtonMapper::Get().GetLibretroType(controllerId)),
-    m_subclass(CButtonMapper::Get().GetSubclass(controllerId)),
-    m_input(new CLibretroDeviceInput(controllerId))
+    m_type(buttonMapper.GetLibretroType(controllerId)),
+    m_subclass(buttonMapper.GetSubclass(controllerId)),
+    m_input(new CLibretroDeviceInput(controllerId, buttonMapper, clientBridge))
 {
 }
 

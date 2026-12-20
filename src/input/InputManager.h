@@ -25,15 +25,21 @@ struct retro_input_descriptor;
 
 namespace LIBRETRO
 {
+  class CButtonMapper;
+  class CClientBridge;
+  class CControllerTopology;
+
   typedef uint64_t  libretro_device_caps_t;
 
   class CInputManager
   {
-  private:
-    CInputManager(void) { }
-
   public:
-    static CInputManager& Get(void);
+    CInputManager(CControllerTopology& topology,
+                  CButtonMapper& buttonMapper,
+                  CClientBridge& clientBridge)
+      : m_topology(topology), m_buttonMapper(buttonMapper), m_clientBridge(clientBridge)
+    {
+    }
 
     /*!
      * \brief Get the devices supported by the libretro wrapper
@@ -187,6 +193,9 @@ namespace LIBRETRO
      * absence of nesting.
      */
     mutable std::recursive_mutex m_mutex;
+    CControllerTopology& m_topology;
+    CButtonMapper& m_buttonMapper;
+    CClientBridge& m_clientBridge;
 
     DevicePtr m_keyboard;
     DevicePtr m_mouse;

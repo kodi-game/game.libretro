@@ -20,13 +20,17 @@ class TiXmlElement;
 
 namespace LIBRETRO
 {
+  class CButtonMapper;
+  class CClientBridge;
   class CLibretroDeviceInput;
 
   class CLibretroDevice
   {
   public:
     CLibretroDevice();
-    CLibretroDevice(const std::string &controller);
+    CLibretroDevice(const std::string &controller,
+                    CButtonMapper& buttonMapper,
+                    CClientBridge& clientBridge);
     ~CLibretroDevice();
 
     const std::string& ControllerID(void) const { return m_controllerId; }
