@@ -115,7 +115,7 @@ void CLibretroEnvironment::InitializeCallbacks()
 void CLibretroEnvironment::Deinitialize()
 {
   CloseStreams();
-  CFrontendMicrophone::CloseAll();
+  m_microphones.CloseAll();
 
   m_videoFormat = GAME_PIXEL_FORMAT_0RGB1555;
   m_videoRotation = GAME_VIDEO_ROTATION_0;

@@ -80,28 +80,7 @@ void CFrontendBridge::VideoRefresh(const void* data, unsigned int width, unsigne
   if (addon == nullptr)
     return;
 
-  // Logged once per session, for each kind of frame a core can send. A core
-  // that shows nothing has either stopped calling this or is calling it in a
-  // way the frontend does not turn into a picture, and the two look identical
-  // from the outside.
-  {
-    static bool bLoggedHw = false;
-    static bool bLoggedDupe = false;
-    static bool bLoggedSw = false;
-
-    bool* logged = (data == RETRO_HW_FRAME_BUFFER_VALID) ? &bLoggedHw
-                   : (data == nullptr)                   ? &bLoggedDupe
-                                                         : &bLoggedSw;
-    if (!*logged)
-    {
-      *logged = true;
-      kodi::Log(ADDON_LOG_INFO, "First %s frame from the core: %ux%u",
-                (data == RETRO_HW_FRAME_BUFFER_VALID) ? "hardware"
-                : (data == nullptr)                   ? "duplicate"
-                                                      : "software",
-                width, height);
-    }
-  }
+  addon->Environment().Video().LogFirstFrame(data, width, height);
 
   if (data == RETRO_HW_FRAME_BUFFER_VALID)
   {

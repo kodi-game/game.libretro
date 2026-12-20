@@ -39,6 +39,7 @@ namespace LIBRETRO
     CGameLibRetro*                     m_addon;
     std::vector<std::string>           m_resourceDirectories;
     std::map<std::string, std::string> m_pathMap;
+    std::map<std::string, std::string> m_systemPaths;
     std::string                        m_systemDirectory;
     std::string                        m_saveDirectory;
   };
