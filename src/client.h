@@ -189,5 +189,6 @@ private:
   int64_t                                 m_frameTimeDelta = 0;
   bool                                    m_coreInitialized = false;
   bool                                    m_contentLoaded = false;
+  bool                                    m_loggedFirstRun = false;
   LIBRETRO::CMissingFileWatcher           m_missingFiles; // Of the last game loaded
 };

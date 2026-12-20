@@ -8,6 +8,7 @@
 #pragma once
 
 #include "LibretroResources.h"
+#include "audio/microphone/FrontendMicrophone.h"
 #include "audio/AudioStream.h"
 #include "audio/AudioTiming.h"
 #include "settings/LibretroSettings.h"
@@ -55,6 +56,7 @@ namespace LIBRETRO
     CVideoTiming& VideoTiming(void) { return m_videoTiming; }
     CAudioStream& Audio(void) { return m_audioStream; }
     CAudioTiming& AudioTiming(void) { return m_audioTiming; }
+    CFrontendMicrophone& Microphones() { return m_microphones; }
 
     void InitializeStreams();
     void ResetLoadState();
@@ -140,6 +142,7 @@ namespace LIBRETRO
     CVideoTiming m_videoTiming;
     CAudioStream m_audioStream;
     CAudioTiming m_audioTiming;
+    CFrontendMicrophone m_microphones;
 
     GAME_PIXEL_FORMAT m_videoFormat;
     GAME_VIDEO_ROTATION m_videoRotation;

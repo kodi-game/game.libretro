@@ -88,7 +88,6 @@ CGameLibRetro::~CGameLibRetro()
   m_memory.Deinitialize();
 
   m_environment.Deinitialize();
-  CCheevosEnvironment::Get().Deinitialize();
 
   CLog::Get().SetType(SYS_LOG_TYPE_CONSOLE);
 
@@ -128,7 +127,7 @@ ADDON_STATUS CGameLibRetro::Create()
 
     // Environment must be initialized before calling retro_init()
     m_environment.InitializeEnvironment(this, &m_client, &m_clientBridge);
-    CCheevosEnvironment::Get().Initialize();
+    CCheevosEnvironment::Initialize();
 
     m_buttonMapper.LoadButtonMap(m_environment);
     m_topology.LoadTopology(m_environment);
@@ -334,7 +333,7 @@ GAME_ERROR CGameLibRetro::UnloadGame()
   m_contentLoaded = false;
 
   m_environment.CloseStreams();
-  CFrontendMicrophone::CloseAll();
+  m_environment.Microphones().CloseAll();
   m_memory.EndContent();
 
   error = GAME_ERROR_NO_ERROR;
@@ -428,10 +427,9 @@ GAME_ERROR CGameLibRetro::RunFrame()
 
   // Logged once, to separate a core that is not being run at all from one that
   // runs but never presents a frame. A black picture looks the same either way.
-  static bool bLoggedFirstRun = false;
-  if (!bLoggedFirstRun)
+  if (!m_loggedFirstRun)
   {
-    bLoggedFirstRun = true;
+    m_loggedFirstRun = true;
     kodi::Log(ADDON_LOG_INFO, "Running the core's first frame");
   }
 

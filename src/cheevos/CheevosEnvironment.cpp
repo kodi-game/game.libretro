@@ -12,12 +12,6 @@
 
 using namespace LIBRETRO;
 
-CCheevosEnvironment& CCheevosEnvironment::Get(void)
-{
-  static CCheevosEnvironment _instance;
-  return _instance;
-}
-
 void CCheevosEnvironment::Initialize()
 {
   static rc_hash_filereader fileReader = {
@@ -29,8 +23,4 @@ void CCheevosEnvironment::Initialize()
   };
 
   rc_hash_init_custom_filereader(&fileReader);
-}
-
-void CCheevosEnvironment::Deinitialize()
-{
 }
