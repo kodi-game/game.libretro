@@ -20,14 +20,14 @@ class TiXmlElement;
 
 namespace LIBRETRO
 {
+  class CLibretroEnvironment;
+
   class CControllerTopology
   {
   public:
     CControllerTopology() = default;
 
-    static CControllerTopology& GetInstance();
-
-    bool LoadTopology();
+    bool LoadTopology(CLibretroEnvironment& environment);
 
     void Clear();
 

@@ -306,7 +306,7 @@ bool CLibretroEnvironment::EnvironmentCallback(unsigned int cmd, void *data)
     {
       const retro_input_descriptor* typedData = static_cast<const retro_input_descriptor*>(data);
       if (typedData)
-        CInputManager::Get().LogInputDescriptors(typedData);
+        m_addon->Input().LogInputDescriptors(typedData);
       break;
     }
   case RETRO_ENVIRONMENT_SET_KEYBOARD_CALLBACK:
@@ -469,7 +469,7 @@ bool CLibretroEnvironment::EnvironmentCallback(unsigned int cmd, void *data)
     {
       uint64_t* typedData = static_cast<uint64_t*>(data);
       if (typedData)
-        *typedData = CInputManager::Get().GetDeviceCaps();
+        *typedData = m_addon->Input().GetDeviceCaps();
       break;
     }
   case RETRO_ENVIRONMENT_GET_SENSOR_INTERFACE:
@@ -598,7 +598,7 @@ bool CLibretroEnvironment::EnvironmentCallback(unsigned int cmd, void *data)
       const retro_controller_info* typedData = static_cast<const retro_controller_info*>(data);
       if (typedData)
       {
-        CInputManager::Get().SetControllerInfo(typedData);
+        m_addon->Input().SetControllerInfo(typedData);
       }
       break;
     }

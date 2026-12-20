@@ -66,13 +66,13 @@ void SAFE_DELETE_GAME_INFO(std::vector<CGameInfoLoader*>& vec)
   vec.clear();
 }
 
-CGameLibRetro::CGameLibRetro()
+CGameLibRetro::CGameLibRetro() : m_input(m_topology, m_buttonMapper, m_clientBridge)
 {
 }
 
 CGameLibRetro::~CGameLibRetro()
 {
-  CInputManager::Get().ClosePorts();
+  m_input.ClosePorts();
 
   // Drain rc_client callbacks and destroy derived RAM pointers while the core
   // is still alive, including destruction without an explicit UnloadGame().
@@ -90,8 +90,6 @@ CGameLibRetro::~CGameLibRetro()
     m_client.retro_deinit();
   m_memory.Deinitialize();
 
-  CControllerTopology::GetInstance().Clear();
-
   CLibretroEnvironment::Get().Deinitialize();
   CCheevosEnvironment::Get().Deinitialize();
 
@@ -99,10 +97,15 @@ CGameLibRetro::~CGameLibRetro()
 
   SAFE_DELETE_GAME_INFO(m_gameInfo);
   SAFE_DELETE_GAME_INFO(m_persistentGameInfo);
+
+  CGameLibRetro* self = this;
+  s_current.compare_exchange_strong(self, nullptr);
 }
 
 ADDON_STATUS CGameLibRetro::Create()
 {
+  s_current = this;
+
   try
   {
     std::string dllPath = GameClientDllPath();
@@ -130,8 +133,8 @@ ADDON_STATUS CGameLibRetro::Create()
     CLibretroEnvironment::Get().InitializeEnvironment(this, &m_client, &m_clientBridge);
     CCheevosEnvironment::Get().Initialize();
 
-    CButtonMapper::Get().LoadButtonMap();
-    CControllerTopology::GetInstance().LoadTopology();
+    m_buttonMapper.LoadButtonMap(CLibretroEnvironment::Get());
+    m_topology.LoadTopology(CLibretroEnvironment::Get());
 
 
     m_client.retro_init();
@@ -508,12 +511,12 @@ GAME_ERROR CGameLibRetro::AudioAvailable()
 
 bool CGameLibRetro::HasFeature(const std::string& controller_id, const std::string& feature_name)
 {
-  return CButtonMapper::Get().GetLibretroIndex(controller_id, feature_name) >= 0;
+  return m_buttonMapper.GetLibretroIndex(controller_id, feature_name) >= 0;
 }
 
 game_input_topology* CGameLibRetro::GetTopology()
 {
-  return CControllerTopology::GetInstance().GetTopology();
+  return m_topology.GetTopology();
 }
 
 void CGameLibRetro::FreeTopology(game_input_topology* topology)
@@ -523,7 +526,7 @@ void CGameLibRetro::FreeTopology(game_input_topology* topology)
 
 void CGameLibRetro::SetControllerLayouts(const std::vector<kodi::addon::GameControllerLayout>& controllers)
 {
-  CInputManager::Get().SetControllerLayouts(controllers);
+  m_input.SetControllerLayouts(controllers);
 }
 
 bool CGameLibRetro::EnableKeyboard(bool enable, const std::string& controller_id)
@@ -532,11 +535,11 @@ bool CGameLibRetro::EnableKeyboard(bool enable, const std::string& controller_id
 
   if (enable)
   {
-    bSuccess = CInputManager::Get().EnableKeyboard(controller_id);
+    bSuccess = m_input.EnableKeyboard(controller_id);
   }
   else
   {
-    CInputManager::Get().DisableKeyboard();
+    m_input.DisableKeyboard();
     bSuccess = true;
   }
 
@@ -549,11 +552,11 @@ bool CGameLibRetro::EnableMouse(bool enable, const std::string& controller_id)
 
   if (enable)
   {
-    bSuccess = CInputManager::Get().EnableMouse(controller_id);
+    bSuccess = m_input.EnableMouse(controller_id);
   }
   else
   {
-    CInputManager::Get().DisableMouse();
+    m_input.DisableMouse();
     bSuccess = true;
   }
 
@@ -568,10 +571,10 @@ bool CGameLibRetro::ConnectController(bool connect, const std::string& port_addr
   if (connect)
     strController = controller_id;
 
-  int port = CInputManager::Get().GetPortIndex(strPortAddress);
+  int port = m_input.GetPortIndex(strPortAddress);
   if (port < 0)
   {
-    if (!CInputManager::Get().IsKeyboard(strPortAddress) && !CInputManager::Get().IsMouse(strPortAddress))
+    if (!m_input.IsKeyboard(strPortAddress) && !m_input.IsMouse(strPortAddress))
       esyslog("Failed to connect controller, invalid port address: %s", strPortAddress.c_str());
   }
   else
@@ -580,16 +583,16 @@ bool CGameLibRetro::ConnectController(bool connect, const std::string& port_addr
 
     if (connect)
     {
-      device = CInputManager::Get().ConnectController(strPortAddress, controller_id);
+      device = m_input.ConnectController(strPortAddress, controller_id);
     }
     else
     {
-      CInputManager::Get().DisconnectController(strPortAddress);
+      m_input.DisconnectController(strPortAddress);
     }
 
     // Get connection port override if specified
     int connectionPort = -1;
-    if (CInputManager::Get().GetConnectionPortIndex(strPortAddress, connectionPort))
+    if (m_input.GetConnectionPortIndex(strPortAddress, connectionPort))
       port = connectionPort;
 
     if (port >= 0)
@@ -613,7 +616,7 @@ bool CGameLibRetro::ConnectController(bool connect, const std::string& port_addr
 
 bool CGameLibRetro::InputEvent(const game_input_event& event)
 {
-  return CInputManager::Get().InputEvent(event);
+  return m_input.InputEvent(event);
 }
 
 size_t CGameLibRetro::SerializeSize()
