@@ -179,7 +179,7 @@ void CLibretroEnvironment::SetSetting(const std::string& name, const std::string
 {
   std::lock_guard<std::mutex> lock(m_heldSettingsMutex);
 
-  if (!CCheevos::Get().IsSettingAllowed(name, value))
+  if (!m_addon->Cheevos().IsSettingAllowed(name, value))
   {
     isyslog("Keeping %s = \"%s\" from the core until hardcore mode ends: "
             "RetroAchievements doesn't allow it in hardcore",

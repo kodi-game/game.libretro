@@ -66,7 +66,8 @@ void SAFE_DELETE_GAME_INFO(std::vector<CGameInfoLoader*>& vec)
   vec.clear();
 }
 
-CGameLibRetro::CGameLibRetro() : m_input(m_topology, m_buttonMapper, m_clientBridge)
+CGameLibRetro::CGameLibRetro()
+  : m_input(m_topology, m_buttonMapper, m_clientBridge), m_cheevos(CLibretroEnvironment::Get())
 {
 }
 
@@ -79,11 +80,7 @@ CGameLibRetro::~CGameLibRetro()
   if (m_contentLoaded)
     UnloadGame();
   else
-    CCheevos::Get().Deinitialize();
-
-  // The next instance may be another core. Not done in Deinitialize(), which
-  // also runs as each game starts, after Create() named this one.
-  CCheevos::Get().SetCoreIdentity("", "", "");
+    m_cheevos.Deinitialize();
 
   CLibretroEnvironment::Get().CloseStreams();
   if (m_coreInitialized)
@@ -157,7 +154,7 @@ ADDON_STATUS CGameLibRetro::Create()
 
     // RetroAchievements is told which emulator this is
     const std::string libretroCore = GetLibretroCore(*this);
-    CCheevos::Get().SetCoreIdentity(libretroCore, libraryName, libraryVersion);
+    m_cheevos.SetCoreIdentity(libretroCore, libraryName, libraryVersion);
 
     dsyslog("CORE: ----------------------------------");
     dsyslog("CORE: Library name:    %s", libraryName.c_str());
@@ -241,7 +238,7 @@ GAME_ERROR CGameLibRetro::LoadGame(const std::string& url)
 
   if (bResult)
   {
-    CCheevos::Get().Initialize(this, url, m_memory);
+    m_cheevos.Initialize(this, url, m_memory);
     return GAME_ERROR_NO_ERROR;
   }
 
@@ -293,7 +290,7 @@ GAME_ERROR CGameLibRetro::LoadStandalone()
 bool CGameLibRetro::LoadGameInternal(const retro_game_info* gameInfo)
 {
   auto& environment = CLibretroEnvironment::Get();
-  CCheevos::Get().Deinitialize();
+  m_cheevos.Deinitialize();
   environment.ResetLoadState();
   m_memory.BeginContent();
 
@@ -331,7 +328,7 @@ GAME_ERROR CGameLibRetro::UnloadGame()
 {
   GAME_ERROR error = GAME_ERROR_FAILED;
 
-  CCheevos::Get().Deinitialize();
+  m_cheevos.Deinitialize();
   m_clientBridge.AudioEnable(false);
   m_client.retro_unload_game();
   m_contentLoaded = false;
@@ -440,7 +437,7 @@ GAME_ERROR CGameLibRetro::RunFrame()
 
   m_client.retro_run();
 
-  CCheevos::Get().DoFrame();
+  m_cheevos.DoFrame();
 
   CLibretroEnvironment::Get().OnFrameEnd();
 
@@ -470,7 +467,7 @@ GAME_ERROR CGameLibRetro::RunFrameSpeculative()
 GAME_ERROR CGameLibRetro::Reset()
 {
   m_client.retro_reset();
-  CCheevos::Get().ResetRuntime();
+  m_cheevos.ResetRuntime();
 
   return GAME_ERROR_NO_ERROR;
 }
@@ -666,7 +663,7 @@ GAME_ERROR CGameLibRetro::DeserializeSpeculative(const uint8_t* data, size_t siz
 
 size_t CGameLibRetro::AchievementStateSize()
 {
-  return CCheevos::Get().ProgressSize();
+  return m_cheevos.ProgressSize();
 }
 
 GAME_ERROR CGameLibRetro::SerializeAchievements(uint8_t* data, size_t size)
@@ -677,7 +674,7 @@ GAME_ERROR CGameLibRetro::SerializeAchievements(uint8_t* data, size_t size)
   // The frontend asked how much was needed and sized the buffer from the
   // answer, so a short write here means the runtime grew in between rather
   // than anything being wrong
-  if (CCheevos::Get().SerializeProgress(data, size) == 0)
+  if (m_cheevos.SerializeProgress(data, size) == 0)
     return GAME_ERROR_FAILED;
 
   return GAME_ERROR_NO_ERROR;
@@ -691,7 +688,7 @@ GAME_ERROR CGameLibRetro::DeserializeAchievements(const uint8_t* data, size_t si
   // it holds for the abandoned timeline would survive the restore and could
   // fire a trigger the player never earned. DeserializeProgress() resets on
   // an empty buffer for exactly that reason.
-  if (!CCheevos::Get().DeserializeProgress(data, size))
+  if (!m_cheevos.DeserializeProgress(data, size))
     return GAME_ERROR_FAILED;
 
   return GAME_ERROR_NO_ERROR;
@@ -715,7 +712,7 @@ GAME_ERROR CGameLibRetro::SetCheat(unsigned int index, bool enabled, const std::
 {
   // Refused here as well as in the frontend: this is the last point before the
   // core, and RetroAchievements forbids cheats in hardcore
-  if (CCheevos::Get().IsHardcoreEnabled())
+  if (m_cheevos.IsHardcoreEnabled())
   {
     kodi::Log(ADDON_LOG_INFO, "Refusing to set a cheat in hardcore mode");
     return GAME_ERROR_REJECTED;
@@ -728,25 +725,25 @@ GAME_ERROR CGameLibRetro::SetCheat(unsigned int index, bool enabled, const std::
 
 GAME_ERROR CGameLibRetro::SetRetroAchievementsCredentials(const std::string& username, const std::string& token)
 {
-  CCheevos::Get().SetCredentials(username, token);
+  m_cheevos.SetCredentials(username, token);
   return GAME_ERROR_NO_ERROR;
 }
 
 GAME_ERROR CGameLibRetro::RCSetHardcoreEnabled(bool enabled)
 {
-  return CCheevos::Get().SetHardcoreEnabled(enabled) ? GAME_ERROR_NO_ERROR : GAME_ERROR_REJECTED;
+  return m_cheevos.SetHardcoreEnabled(enabled) ? GAME_ERROR_NO_ERROR : GAME_ERROR_REJECTED;
 }
 
 GAME_ERROR CGameLibRetro::RCSetEncoreModeEnabled(bool enabled)
 {
-  CCheevos::Get().SetEncoreModeEnabled(enabled);
+  m_cheevos.SetEncoreModeEnabled(enabled);
   return GAME_ERROR_NO_ERROR;
 }
 
 #if defined(HAVE_GAME_RC_ACHIEVEMENT_SETS)
 GAME_ERROR CGameLibRetro::RCSetAchievementSetEnabled(unsigned int setId, bool enabled)
 {
-  return CCheevos::Get().SetAchievementSetEnabled(setId, enabled) ? GAME_ERROR_NO_ERROR
+  return m_cheevos.SetAchievementSetEnabled(setId, enabled) ? GAME_ERROR_NO_ERROR
                                                                   : GAME_ERROR_INVALID_PARAMETERS;
 }
 #endif
