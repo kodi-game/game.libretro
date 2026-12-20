@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include "cheevos/Cheevos.h"
 #include "filesystem/MissingFileWatcher.h"
 #include "input/ButtonMapper.h"
 #include "input/ControllerTopology.h"
@@ -135,6 +136,7 @@ public:
   const LIBRETRO::CSettings& Settings() const { return m_settings; }
 
   LIBRETRO::CInputManager& Input() { return m_input; }
+  LIBRETRO::CCheevos& Cheevos() { return m_cheevos; }
   LIBRETRO::CButtonMapper& ButtonMapper() { return m_buttonMapper; }
 
   /*!
@@ -169,6 +171,7 @@ private:
   LIBRETRO::CButtonMapper                 m_buttonMapper;
   LIBRETRO::CControllerTopology           m_topology;
   LIBRETRO::CInputManager                 m_input;
+  LIBRETRO::CCheevos                      m_cheevos;
   std::vector<LIBRETRO::CGameInfoLoader*> m_gameInfo;
   // Games whose data a core was told persists, kept until retro_deinit() returns
   std::vector<LIBRETRO::CGameInfoLoader*> m_persistentGameInfo;

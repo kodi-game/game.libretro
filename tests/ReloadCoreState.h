@@ -62,4 +62,5 @@ struct ReloadCoreState
   bool resetFoundGameInfo{};
   bool shutdownOnRun{};
   bool messageOnRun{};
+  const char* libraryName{"Reload test"};
 };

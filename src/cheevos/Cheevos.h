@@ -16,6 +16,8 @@
 #include <string>
 #include <vector>
 
+#include <kodi/c-api/addon_base.h>
+
 #define RC_CLIENT_SUPPORTS_HASH
 #include <rcheevos/rc_client.h>
 
@@ -29,12 +31,12 @@ class CInstanceGame;
 
 namespace LIBRETRO
 {
+class CLibretroEnvironment;
 
-class CCheevos
+class ATTR_DLL_LOCAL CCheevos
 {
 public:
-  CCheevos();
-  static CCheevos& Get();
+  explicit CCheevos(CLibretroEnvironment& environment);
 
   /// @brief Initialize rc_client and begin login + game identification
   void Initialize(kodi::addon::CInstanceGame* gameInstance,
@@ -213,6 +215,7 @@ private:
                                        void* userdata);
 
   // rc_client state
+  CLibretroEnvironment& m_environment;
   rc_client_t* m_rcClient{nullptr};
   kodi::addon::CInstanceGame* m_gameInstance{nullptr};
   std::string m_gamePath;

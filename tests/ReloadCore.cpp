@@ -119,7 +119,7 @@ void retro_deinit()
 unsigned retro_api_version() { return RETRO_API_VERSION; }
 void retro_get_system_info(retro_system_info* info)
 {
-  *info = {"Reload test", "1", "test", !state.memoryLoad, false};
+  *info = {state.libraryName, "1", "test", !state.memoryLoad, false};
 }
 void retro_get_system_av_info(retro_system_av_info* info)
 {
