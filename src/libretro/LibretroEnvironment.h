@@ -36,7 +36,8 @@ namespace LIBRETRO
   class ATTR_DLL_LOCAL CLibretroEnvironment
   {
   public:
-    static CLibretroEnvironment& Get(void);
+    CLibretroEnvironment(void);
+    ~CLibretroEnvironment();
 
     void InitializeEnvironment(CGameLibRetro* addon,
                                CLibretroDLL* client,
@@ -132,8 +133,6 @@ namespace LIBRETRO
     bool EnvironmentCallback(unsigned cmd, void* data);
 
   private:
-    CLibretroEnvironment(void);
-
     CGameLibRetro* m_addon;
     CLibretroDLL* m_client;
     CClientBridge* m_clientBridge;

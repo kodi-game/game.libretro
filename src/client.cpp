@@ -67,7 +67,7 @@ void SAFE_DELETE_GAME_INFO(std::vector<CGameInfoLoader*>& vec)
 }
 
 CGameLibRetro::CGameLibRetro()
-  : m_input(m_topology, m_buttonMapper, m_clientBridge), m_cheevos(CLibretroEnvironment::Get())
+  : m_input(m_topology, m_buttonMapper, m_clientBridge), m_cheevos(m_environment)
 {
 }
 
@@ -82,12 +82,12 @@ CGameLibRetro::~CGameLibRetro()
   else
     m_cheevos.Deinitialize();
 
-  CLibretroEnvironment::Get().CloseStreams();
+  m_environment.CloseStreams();
   if (m_coreInitialized)
     m_client.retro_deinit();
   m_memory.Deinitialize();
 
-  CLibretroEnvironment::Get().Deinitialize();
+  m_environment.Deinitialize();
   CCheevosEnvironment::Get().Deinitialize();
 
   CLog::Get().SetType(SYS_LOG_TYPE_CONSOLE);
@@ -127,17 +127,17 @@ ADDON_STATUS CGameLibRetro::Create()
     m_memory.Initialize(m_client.retro_get_memory_data, m_client.retro_get_memory_size);
 
     // Environment must be initialized before calling retro_init()
-    CLibretroEnvironment::Get().InitializeEnvironment(this, &m_client, &m_clientBridge);
+    m_environment.InitializeEnvironment(this, &m_client, &m_clientBridge);
     CCheevosEnvironment::Get().Initialize();
 
-    m_buttonMapper.LoadButtonMap(CLibretroEnvironment::Get());
-    m_topology.LoadTopology(CLibretroEnvironment::Get());
+    m_buttonMapper.LoadButtonMap(m_environment);
+    m_topology.LoadTopology(m_environment);
 
 
     m_client.retro_init();
     m_coreInitialized = true;
 
-    CLibretroEnvironment::Get().InitializeCallbacks();
+    m_environment.InitializeCallbacks();
 
     // Log core info
     retro_system_info systemInfo = { };
@@ -195,7 +195,7 @@ ADDON_STATUS CGameLibRetro::SetSetting(const std::string& settingName, const kod
   if (settingName == "" || settingValue.empty())
     return ADDON_STATUS_UNKNOWN;
 
-  CLibretroEnvironment::Get().SetSetting(settingName, settingValue.GetString());
+  m_environment.SetSetting(settingName, settingValue.GetString());
 
   return ADDON_STATUS_OK;
 }
@@ -289,7 +289,7 @@ GAME_ERROR CGameLibRetro::LoadStandalone()
 
 bool CGameLibRetro::LoadGameInternal(const retro_game_info* gameInfo)
 {
-  auto& environment = CLibretroEnvironment::Get();
+  auto& environment = m_environment;
   m_cheevos.Deinitialize();
   environment.ResetLoadState();
   m_memory.BeginContent();
@@ -333,7 +333,7 @@ GAME_ERROR CGameLibRetro::UnloadGame()
   m_client.retro_unload_game();
   m_contentLoaded = false;
 
-  CLibretroEnvironment::Get().CloseStreams();
+  m_environment.CloseStreams();
   CFrontendMicrophone::CloseAll();
   m_memory.EndContent();
 
@@ -391,16 +391,16 @@ GAME_ERROR CGameLibRetro::GetGameTiming(game_system_timing& timing_info)
   timing_info.sample_rate = retro_info.timing.sample_rate;
 
   // Report info to CLibretroEnvironment
-  CLibretroEnvironment::Get().UpdateVideoGeometry(retro_info.geometry, true);
-  CLibretroEnvironment::Get().VideoTiming().SetFrameRate(retro_info.timing.fps);
-  CLibretroEnvironment::Get().AudioTiming().SetSampleRate(retro_info.timing.sample_rate);
+  m_environment.UpdateVideoGeometry(retro_info.geometry, true);
+  m_environment.VideoTiming().SetFrameRate(retro_info.timing.fps);
+  m_environment.AudioTiming().SetSampleRate(retro_info.timing.sample_rate);
 
   // The geometry the hardware rendering stream needs is now known, so bring the
   // core's context up before the frontend asks anything that depends on it.
   // Failing here fails the load: a core that asked for hardware rendering and
   // did not get it cannot be run, and this is the last point at which the
   // frontend will still abandon the game cleanly.
-  if (!CLibretroEnvironment::Get().Video().OpenHwStream())
+  if (!m_environment.Video().OpenHwStream())
     return GAME_ERROR_FAILED;
 
   return GAME_ERROR_NO_ERROR;
@@ -424,7 +424,7 @@ GAME_ERROR CGameLibRetro::RunFrame()
   m_frameTimeDelta = delta;
   m_clientBridge.FrameTime(delta);
 
-  CLibretroEnvironment::Get().OnFrameBegin();
+  m_environment.OnFrameBegin();
 
   // Logged once, to separate a core that is not being run at all from one that
   // runs but never presents a frame. A black picture looks the same either way.
@@ -439,7 +439,7 @@ GAME_ERROR CGameLibRetro::RunFrame()
 
   m_cheevos.DoFrame();
 
-  CLibretroEnvironment::Get().OnFrameEnd();
+  m_environment.OnFrameEnd();
 
   return GAME_ERROR_NO_ERROR;
 }
@@ -447,18 +447,18 @@ GAME_ERROR CGameLibRetro::RunFrame()
 #if defined(HAVE_GAME_RUNAHEAD_API)
 GAME_ERROR CGameLibRetro::RunFrameSpeculative()
 {
-  if (CLibretroEnvironment::Get().IsSerializationIncomplete())
+  if (m_environment.IsSerializationIncomplete())
     return GAME_ERROR_NOT_IMPLEMENTED;
 
   // The frontend rolls this frame back, so achievements are left to the real
   // frames, and the core is given the real frame's time step
   m_clientBridge.FrameTime(m_frameTimeDelta);
 
-  CLibretroEnvironment::Get().OnFrameBegin(true);
+  m_environment.OnFrameBegin(true);
 
   m_client.retro_run();
 
-  CLibretroEnvironment::Get().OnFrameEnd();
+  m_environment.OnFrameEnd();
 
   return GAME_ERROR_NO_ERROR;
 }
@@ -474,7 +474,7 @@ GAME_ERROR CGameLibRetro::Reset()
 
 GAME_ERROR CGameLibRetro::HwContextReset()
 {
-  if (CLibretroEnvironment::Get().Video().GetHwFramebuffer() == 0)
+  if (m_environment.Video().GetHwFramebuffer() == 0)
   {
     kodi::Log(ADDON_LOG_ERROR, "Cannot reset hardware context without a framebuffer");
     return GAME_ERROR_FAILED;
@@ -644,18 +644,18 @@ GAME_ERROR CGameLibRetro::Deserialize(const uint8_t* data, size_t size)
 #if defined(HAVE_GAME_RUNAHEAD_API)
 GAME_ERROR CGameLibRetro::SerializeSpeculative(uint8_t* data, size_t size)
 {
-  CLibretroEnvironment::Get().SetRunaheadState(true);
+  m_environment.SetRunaheadState(true);
   const GAME_ERROR error = Serialize(data, size);
-  CLibretroEnvironment::Get().SetRunaheadState(false);
+  m_environment.SetRunaheadState(false);
 
   return error;
 }
 
 GAME_ERROR CGameLibRetro::DeserializeSpeculative(const uint8_t* data, size_t size)
 {
-  CLibretroEnvironment::Get().SetRunaheadState(true);
+  m_environment.SetRunaheadState(true);
   const GAME_ERROR error = Deserialize(data, size);
-  CLibretroEnvironment::Get().SetRunaheadState(false);
+  m_environment.SetRunaheadState(false);
 
   return error;
 }

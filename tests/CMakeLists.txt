@@ -89,7 +89,7 @@ int main() { KodiToAddonFuncTable_Game functions{}; return functions.RunFrameSpe
                    failed_load_memory_retry memory_map_reload memory_map_runtime_replace
                    memory_map_failed_load settings_core_switch settings_file video_core_switch
                    crop_overscan core_name core_name_older_kodi hardcore_unnamed_core
-                   hardcore_next_core
+                   hardcore_next_core callbacks_after_destroy
                    audio_core_thread audio_callback audio_callback_at_start
                    shared_system_directory shared_system_root
                    shared_system_drive_root vfs_v5 reset_keeps_game_info shared_system_files

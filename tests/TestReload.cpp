@@ -449,6 +449,7 @@ int main(int argc, char** argv)
   const bool olderKodi = std::strcmp(scenario, "core_name_older_kodi") == 0;
   const bool testUnnamedHardcore = std::strcmp(scenario, "hardcore_unnamed_core") == 0;
   const bool testHardcoreNextCore = std::strcmp(scenario, "hardcore_next_core") == 0;
+  const bool testLateCallbacks = std::strcmp(scenario, "callbacks_after_destroy") == 0;
   const bool testAudioThread = std::strcmp(scenario, "audio_core_thread") == 0;
   const bool testAudioCallback = std::strcmp(scenario, "audio_callback") == 0;
   const bool testAudioCallbackAtStart = std::strcmp(scenario, "audio_callback_at_start") == 0;
@@ -470,6 +471,9 @@ int main(int argc, char** argv)
   const auto environment = reinterpret_cast<bool (*)(unsigned, void*)>(
       dlsym(coreLibrary, "test_core_environment"));
   Require(environment != nullptr, "fixture environment unavailable");
+  const auto video = reinterpret_cast<void (*)(const void*, unsigned, unsigned, size_t)>(
+      dlsym(coreLibrary, "test_core_video"));
+  Require(video != nullptr, "fixture video unavailable");
   ReloadCoreState& core = *getCoreState();
   core.memoryMaps = testMemoryMap;
   core.memoryLoad = memoryRetry || testKeptGameInfo;
@@ -1724,6 +1728,18 @@ int main(int argc, char** argv)
     }
   }
   functions.destroy(interface.addonBase);
+  if (testLateCallbacks)
+  {
+    // A core's own threads can call it after retro_deinit()
+    const char* directory = nullptr;
+    Require(!environment(RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY, &directory),
+            "a destroyed instance answered the core");
+    const unsigned int packets = videoPackets;
+    const uint16_t frame[4]{};
+    video(frame, 2, 2, 4);
+    Require(videoPackets == packets, "a destroyed instance took a frame");
+    std::printf("PASS: %s\n", scenario);
+  }
   if (testContentOverride)
   {
     Require(core.persistentDataAtDeinit, "persistent game data must last until retro_deinit() returns");
