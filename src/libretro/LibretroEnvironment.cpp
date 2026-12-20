@@ -49,7 +49,8 @@ namespace LIBRETRO
 {
   bool EnvCallback(unsigned cmd, void* data)
   {
-    return CLibretroEnvironment::Get().EnvironmentCallback(cmd, data);
+    CGameLibRetro* addon = CGameLibRetro::Current();
+    return addon != nullptr && addon->Environment().EnvironmentCallback(cmd, data);
   }
 
   // RetroArch-private environment commands. They are not in libretro.h, but
@@ -80,11 +81,7 @@ CLibretroEnvironment::CLibretroEnvironment(void) :
 {
 }
 
-CLibretroEnvironment& CLibretroEnvironment::Get(void)
-{
-  static CLibretroEnvironment _instance;
-  return _instance;
-}
+CLibretroEnvironment::~CLibretroEnvironment() = default;
 
 void CLibretroEnvironment::InitializeEnvironment(CGameLibRetro* addon,
                                                  CLibretroDLL* client,

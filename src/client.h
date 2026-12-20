@@ -13,6 +13,7 @@
 #include "input/ControllerTopology.h"
 #include "input/InputManager.h"
 #include "libretro/ClientBridge.h"
+#include "libretro/LibretroEnvironment.h"
 #include "libretro/LibretroDLL.h"
 #include "memory/LibretroMemory.h"
 #include "settings/Settings.h"
@@ -135,6 +136,7 @@ public:
   LIBRETRO::CSettings& Settings() { return m_settings; }
   const LIBRETRO::CSettings& Settings() const { return m_settings; }
 
+  LIBRETRO::CLibretroEnvironment& Environment() { return m_environment; }
   LIBRETRO::CInputManager& Input() { return m_input; }
   LIBRETRO::CCheevos& Cheevos() { return m_cheevos; }
   LIBRETRO::CButtonMapper& ButtonMapper() { return m_buttonMapper; }
@@ -168,6 +170,7 @@ private:
   LIBRETRO::CLibretroMemory               m_memory;
   LIBRETRO::CClientBridge                 m_clientBridge;
   LIBRETRO::CSettings                     m_settings;
+  LIBRETRO::CLibretroEnvironment          m_environment;
   LIBRETRO::CButtonMapper                 m_buttonMapper;
   LIBRETRO::CControllerTopology           m_topology;
   LIBRETRO::CInputManager                 m_input;

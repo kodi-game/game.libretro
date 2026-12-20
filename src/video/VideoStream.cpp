@@ -7,7 +7,6 @@
 
 #include "VideoStream.h"
 #include "VideoGeometry.h"
-#include "libretro/LibretroEnvironment.h"
 
 #include "client.h"
 
@@ -264,7 +263,9 @@ void CVideoStream::AddFrame(const uint8_t* data, unsigned int size, unsigned int
   m_stream.AddData(packet);
 }
 
-void CVideoStream::RenderHwFrame(unsigned int width, unsigned int height)
+void CVideoStream::RenderHwFrame(unsigned int width,
+                                 unsigned int height,
+                                 GAME_VIDEO_ROTATION rotation)
 {
   if (m_addon == nullptr)
     return;
@@ -296,7 +297,7 @@ void CVideoStream::RenderHwFrame(unsigned int width, unsigned int height)
   packet.hw_framebuffer.width = width;
   packet.hw_framebuffer.height = height;
   packet.hw_framebuffer.display_aspect_ratio = m_geometry->DisplayAspectRatio();
-  packet.hw_framebuffer.rotation = CLibretroEnvironment::Get().GetVideoRotation();
+  packet.hw_framebuffer.rotation = rotation;
 
   m_stream.AddData(packet);
 }

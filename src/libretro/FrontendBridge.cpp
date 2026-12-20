@@ -76,6 +76,10 @@ void CFrontendBridge::LogFrontend(retro_log_level level, const char *fmt, ...)
 
 void CFrontendBridge::VideoRefresh(const void* data, unsigned int width, unsigned int height, size_t pitch)
 {
+  CGameLibRetro* addon = CGameLibRetro::Current();
+  if (addon == nullptr)
+    return;
+
   // Logged once per session, for each kind of frame a core can send. A core
   // that shows nothing has either stopped calling this or is calling it in a
   // way the frontend does not turn into a picture, and the two look identical
@@ -101,33 +105,40 @@ void CFrontendBridge::VideoRefresh(const void* data, unsigned int width, unsigne
 
   if (data == RETRO_HW_FRAME_BUFFER_VALID)
   {
-    CLibretroEnvironment::Get().Video().RenderHwFrame(width, height);
+    addon->Environment().Video().RenderHwFrame(width, height,
+                                               addon->Environment().GetVideoRotation());
   }
   else if (data == nullptr)
   {
     // Libretro is sending a frame dupe command
-    CLibretroEnvironment::Get().Video().DupeFrame();
+    addon->Environment().Video().DupeFrame();
   }
   else
   {
-    CLibretroEnvironment::Get().Video().AddFrame(static_cast<const uint8_t*>(data),
-                                                 static_cast<unsigned int>(pitch * height),
-                                                 width,
-                                                 height,
-                                                 CLibretroEnvironment::Get().GetVideoFormat(),
-                                                 CLibretroEnvironment::Get().GetVideoRotation());
+    addon->Environment().Video().AddFrame(static_cast<const uint8_t*>(data),
+                                          static_cast<unsigned int>(pitch * height),
+                                          width,
+                                          height,
+                                          addon->Environment().GetVideoFormat(),
+                                          addon->Environment().GetVideoRotation());
   }
 }
 
 void CFrontendBridge::AudioFrame(int16_t left, int16_t right)
 {
-  CLibretroEnvironment::Get().Audio().AddFrame_S16NE(left, right);
+  CGameLibRetro* addon = CGameLibRetro::Current();
+  if (addon != nullptr)
+    addon->Environment().Audio().AddFrame_S16NE(left, right);
 }
 
 size_t CFrontendBridge::AudioFrames(const int16_t* data, size_t frames)
 {
-  CLibretroEnvironment::Get().Audio().AddFrames_S16NE(reinterpret_cast<const uint8_t*>(data),
-                                                      static_cast<unsigned int>(frames * S16NE_FRAMESIZE));
+  CGameLibRetro* addon = CGameLibRetro::Current();
+  if (addon == nullptr)
+    return frames;
+
+  addon->Environment().Audio().AddFrames_S16NE(reinterpret_cast<const uint8_t*>(data),
+                                               static_cast<unsigned int>(frames * S16NE_FRAMESIZE));
 
   return frames;
 }
@@ -251,18 +262,20 @@ int16_t CFrontendBridge::InputState(unsigned int port, unsigned int device, unsi
 
 uintptr_t CFrontendBridge::HwGetCurrentFramebuffer(void)
 {
-  if (!CLibretroEnvironment::Get().GetAddon())
+  CGameLibRetro* addon = CGameLibRetro::Current();
+  if (addon == nullptr)
     return 0;
 
-  return CLibretroEnvironment::Get().Video().GetHwFramebuffer();
+  return addon->Environment().Video().GetHwFramebuffer();
 }
 
 retro_proc_address_t CFrontendBridge::HwGetProcAddress(const char *sym)
 {
-  if (!CLibretroEnvironment::Get().GetAddon())
+  CGameLibRetro* addon = CGameLibRetro::Current();
+  if (addon == nullptr)
     return nullptr;
 
-  return CLibretroEnvironment::Get().GetAddon()->HwGetProcAddress(sym);
+  return addon->HwGetProcAddress(sym);
 }
 
 bool CFrontendBridge::RumbleSetState(unsigned int port, retro_rumble_effect effect, uint16_t strength)
@@ -294,7 +307,7 @@ bool CFrontendBridge::RumbleSetState(unsigned int port, retro_rumble_effect effe
 
 void CFrontendBridge::LedSetState(int led, int state)
 {
-  if (!CLibretroEnvironment::Get().GetAddon())
+  if (CGameLibRetro::Current() == nullptr)
     return;
 
   // TODO
