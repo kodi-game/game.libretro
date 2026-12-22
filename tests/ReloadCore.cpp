@@ -69,7 +69,7 @@ void retro_set_video_refresh(retro_video_refresh_t callback) { video = callback;
 void retro_set_audio_sample(retro_audio_sample_t) {}
 void retro_set_audio_sample_batch(retro_audio_sample_batch_t callback) { audio = callback; }
 void retro_set_input_poll(retro_input_poll_t) {}
-void retro_set_input_state(retro_input_state_t) {}
+void retro_set_input_state(retro_input_state_t callback) { state.inputState = callback; }
 void retro_init()
 {
   ++state.initializations;
