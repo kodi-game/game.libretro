@@ -426,8 +426,9 @@ int main(int argc, char** argv)
   const bool testOwnFiles = std::strcmp(scenario, "own_system_files") == 0;
   const bool testNoFiles = std::strcmp(scenario, "no_system_files") == 0;
   const bool testSystemFiles = testSharedFiles || testOwnFiles || testNoFiles;
+  const bool testPadMouse = std::strcmp(scenario, "pad_is_no_mouse") == 0;
   std::string sharedRoot;
-  if (testSystemFiles)
+  if (testSystemFiles || testPadMouse)
   {
     char folder[] = "/tmp/game-libretro-shared-XXXXXX";
     Require(mkdtemp(folder) != nullptr, "test folder must be creatable");
@@ -598,6 +599,13 @@ int main(int argc, char** argv)
     filesystemCallbacks.rename_file = [](void*, const char* from, const char* to)
     { return std::rename(from, to) == 0; };
   }
+  if (testPadMouse)
+  {
+    filesystemCallbacks.directory_exists = [](void*, const char*) { return false; };
+    filesystemCallbacks.create_directory = [](void*, const char*) { return true; };
+    filesystemCallbacks.file_exists = [](void*, const char* path, bool)
+    { return ::access(path, F_OK) == 0; };
+  }
   AddonToKodiFuncTable_kodi_network networkCallbacks{};
   networkCallbacks.get_user_agent = [](void*) { return strdup("reload-test"); };
   AddonToKodiFuncTable_Addon callbacks{};
@@ -667,6 +675,23 @@ int main(int argc, char** argv)
     // installed in
     properties.resource_directories = resourceDirectories + 1;
     properties.resource_directory_count = 1;
+  }
+  if (testPadMouse)
+  {
+    properties.resource_directories = resourceDirectories + 1;
+    properties.resource_directory_count = 1;
+    WriteText(addonResources + "/buttonmap.xml",
+              "<buttonmap version=\"2\">"
+              "<controller id=\"pad\" type=\"RETRO_DEVICE_JOYPAD\">"
+              "<feature name=\"start\" mapto=\"RETRO_DEVICE_ID_JOYPAD_START\"/></controller>"
+              "<controller id=\"mouse\" type=\"RETRO_DEVICE_MOUSE\">"
+              "<feature name=\"right\" mapto=\"RETRO_DEVICE_ID_MOUSE_RIGHT\"/></controller>"
+              "</buttonmap>");
+    WriteText(addonResources + "/topology.xml",
+              "<logicaltopology><port type=\"controller\" id=\"1\">"
+              "<accepts controller=\"pad\"/><accepts controller=\"mouse\"/>"
+              "</port><port type=\"mouse\"><accepts controller=\"mouse\"/></port>"
+              "</logicaltopology>");
   }
   if (testCoreName)
     properties.libretro_core = "reload_libretro";
@@ -863,6 +888,59 @@ int main(int argc, char** argv)
     Require(gameFunctions.RCSetHardcoreEnabled(&game, false) == GAME_ERROR_NO_ERROR,
             "turning hardcore off must always succeed");
     std::puts("PASS: hardcore refused for a core with no libretro name");
+  }
+  else if (testPadMouse)
+  {
+    static_assert(static_cast<unsigned>(RETRO_DEVICE_ID_JOYPAD_START) == RETRO_DEVICE_ID_MOUSE_RIGHT,
+                  "the two buttons must share an ID");
+    char pad[] = "pad", start[] = "start", mouse[] = "mouse", right[] = "right";
+    char* padButtons[] = {start};
+    char* mouseButtons[] = {right};
+    game_controller_layout layouts[2]{};
+    layouts[0].controller_id = pad;
+    layouts[0].digital_buttons = padButtons;
+    layouts[1].controller_id = mouse;
+    layouts[1].digital_buttons = mouseButtons;
+    for (auto& layout : layouts)
+    {
+      layout.provides_input = true;
+      layout.digital_button_count = 1;
+    }
+    gameFunctions.SetControllerLayouts(&game, layouts, 2);
+    const auto press = [&](GAME_PORT_TYPE port, const char* controller, const char* button)
+    {
+      game_input_event event{};
+      event.type = GAME_INPUT_EVENT_DIGITAL_BUTTON;
+      event.controller_id = controller;
+      event.port_type = port;
+      event.port_address = "/1";
+      event.feature_name = button;
+      event.digital_button.pressed = true;
+      return gameFunctions.InputEvent(&game, &event);
+    };
+    const auto padStart = [&]()
+    { return core.inputState(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_START) != 0; };
+    const auto mouseRight = [&]()
+    { return core.inputState(0, RETRO_DEVICE_MOUSE, 0, RETRO_DEVICE_ID_MOUSE_RIGHT) != 0; };
+
+    Require(gameFunctions.ConnectController(&game, true, "/1", pad) &&
+                press(GAME_PORT_CONTROLLER, pad, start),
+            "the pad must take a press");
+    Require(padStart(), "the core must see the pad's button");
+    Require(!mouseRight(), "a pad's button must not be seen as a mouse button");
+
+    Require(gameFunctions.EnableMouse(&game, true, mouse) && press(GAME_PORT_MOUSE, mouse, right),
+            "the mouse must take a press");
+    Require(mouseRight(), "the core must see the mouse's button");
+    gameFunctions.EnableMouse(&game, false, "");
+
+    // A console's mouse is plugged into a controller port
+    Require(gameFunctions.ConnectController(&game, true, "/1", mouse) && !mouseRight() &&
+                press(GAME_PORT_CONTROLLER, mouse, right),
+            "a mouse in a controller port must take a press");
+    Require(mouseRight(), "the core must see the button of a mouse in a controller port");
+    Require(!padStart(), "a mouse button must not be seen as a pad's button");
+    std::puts("PASS: pad and mouse buttons aren't mixed up");
   }
   else if (testVfs)
   {
@@ -1678,7 +1756,7 @@ int main(int argc, char** argv)
   }
   dlclose(library);
   dlclose(coreLibrary);
-  if (testSharedFiles || testNoFiles)
+  if (testSharedFiles || testNoFiles || testPadMouse)
     RemoveTree(sharedRoot);
   if (std::strcmp(scenario, "software") == 0)
     std::puts("PASS: timing, video, and audio survive six loads on one addon instance");
