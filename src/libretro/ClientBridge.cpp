@@ -84,6 +84,24 @@ void CClientBridge::ResetHardwareRendering()
   m_hwContextReset = false;
 }
 
+void CClientBridge::SetAudioCallback(AudioAvailableCallback callback, AudioEnableCallback setState)
+{
+  m_retro_audio_callback = callback;
+  m_retro_audio_set_state_callback = setState;
+  m_gameAudioCallback = m_loadingGame;
+}
+
+void CClientBridge::ResetGameAudioCallback()
+{
+  // One registered outside a load, like EasyRPG's, stays for the next game
+  if (!m_gameAudioCallback)
+    return;
+
+  m_retro_audio_callback = nullptr;
+  m_retro_audio_set_state_callback = nullptr;
+  m_gameAudioCallback = false;
+}
+
 GAME_ERROR CClientBridge::AudioEnable(bool enabled)
 {
   if (!m_retro_audio_set_state_callback)

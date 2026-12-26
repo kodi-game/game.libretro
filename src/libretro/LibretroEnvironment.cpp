@@ -145,7 +145,10 @@ void CLibretroEnvironment::CloseStreams()
   m_videoStream.Deinitialize();
   m_audioStream.Deinitialize();
   if (m_clientBridge)
+  {
     m_clientBridge->ResetHardwareRendering();
+    m_clientBridge->ResetGameAudioCallback();
+  }
   if (m_addon)
     m_addon->EnableHardwareRendering({});
 }
@@ -448,8 +451,7 @@ bool CLibretroEnvironment::EnvironmentCallback(unsigned int cmd, void *data)
       if (typedData)
       {
         // Store callbacks from libretro client
-        m_clientBridge->SetAudioAvailable(typedData->callback);
-        m_clientBridge->SetAudioEnable(typedData->set_state);
+        m_clientBridge->SetAudioCallback(typedData->callback, typedData->set_state);
       }
       break;
     }
