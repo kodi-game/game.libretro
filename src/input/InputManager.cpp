@@ -12,7 +12,6 @@
 #include "LibretroDeviceInput.h"
 #include "libretro/ClientBridge.h"
 #include "libretro-common/libretro.h"
-#include "libretro/LibretroEnvironment.h"
 #include "libretro/LibretroTranslator.h"
 #include "log/Log.h"
 
@@ -22,12 +21,6 @@
 using namespace LIBRETRO;
 
 #define PORT_MAX_COUNT  32 // Large enough
-
-CInputManager& CInputManager::Get(void)
-{
-  static CInputManager _instance;
-  return _instance;
-}
 
 libretro_device_caps_t CInputManager::GetDeviceCaps(void) const
 {
@@ -55,13 +48,13 @@ bool CInputManager::EnableKeyboard(const std::string &controllerId)
 
   bool bSuccess = false;
 
-  if (!CControllerTopology::GetInstance().SetDevice(GAME_PORT_KEYBOARD, controllerId))
+  if (!m_topology.SetDevice(GAME_PORT_KEYBOARD, controllerId))
   {
     esyslog("Error: Keyboard \"%s\" not supported", controllerId.c_str());
   }
   else
   {
-    DevicePtr device(new CLibretroDevice(controllerId));
+    DevicePtr device(new CLibretroDevice(controllerId, m_buttonMapper, m_clientBridge));
     m_keyboard = std::move(device);
     bSuccess = true;
   }
@@ -73,7 +66,7 @@ void CInputManager::DisableKeyboard()
 {
   std::unique_lock<std::recursive_mutex> lock(m_mutex);
 
-  CControllerTopology::GetInstance().RemoveDevice(GAME_PORT_KEYBOARD);
+  m_topology.RemoveDevice(GAME_PORT_KEYBOARD);
   m_keyboard.reset();
 }
 
@@ -83,13 +76,13 @@ bool CInputManager::EnableMouse(const std::string &controllerId)
 
   bool bSuccess = false;
 
-  if (!CControllerTopology::GetInstance().SetDevice(GAME_PORT_MOUSE, controllerId))
+  if (!m_topology.SetDevice(GAME_PORT_MOUSE, controllerId))
   {
     esyslog("Error: Mouse \"%s\" not supported", controllerId.c_str());
   }
   else
   {
-    DevicePtr device(new CLibretroDevice(controllerId));
+    DevicePtr device(new CLibretroDevice(controllerId, m_buttonMapper, m_clientBridge));
     m_mouse = std::move(device);
     bSuccess = true;
   }
@@ -101,7 +94,7 @@ void CInputManager::DisableMouse()
 {
   std::unique_lock<std::recursive_mutex> lock(m_mutex);
 
-  CControllerTopology::GetInstance().RemoveDevice(GAME_PORT_MOUSE);
+  m_topology.RemoveDevice(GAME_PORT_MOUSE);
   m_mouse.reset();
 }
 
@@ -125,18 +118,18 @@ libretro_device_t CInputManager::ConnectController(const std::string &address, c
 
       const bool bProvidesInput = controller.ProvidesInput();
 
-      if (!CControllerTopology::GetInstance().SetController(address, controllerId, bProvidesInput))
+      if (!m_topology.SetController(address, controllerId, bProvidesInput))
       {
         esyslog("Error: Controller port \"%s\" (libretro port %d) does not accept %s",
             address.c_str(), port, controllerId.c_str());
       }
       else
       {
-        DevicePtr device(new CLibretroDevice(controllerId));
+        DevicePtr device(new CLibretroDevice(controllerId, m_buttonMapper, m_clientBridge));
 
         // Check topology for type/subclass override
-        libretro_device_t typeOverride = CControllerTopology::GetInstance().TypeOverride(address, controllerId);
-        libretro_subclass_t subclassOverride = CControllerTopology::GetInstance().SubclassOverride(address, controllerId);
+        libretro_device_t typeOverride = m_topology.TypeOverride(address, controllerId);
+        libretro_subclass_t subclassOverride = m_topology.SubclassOverride(address, controllerId);
 
         if (typeOverride != RETRO_DEVICE_NONE)
           device->SetType(typeOverride);
@@ -173,7 +166,7 @@ bool CInputManager::DisconnectController(const std::string &address)
   }
   else
   {
-    CControllerTopology::GetInstance().RemoveController(address);
+    m_topology.RemoveController(address);
 
     if (port < static_cast<int>(m_controllers.size()))
       m_controllers[port].reset();
@@ -186,17 +179,17 @@ bool CInputManager::DisconnectController(const std::string &address)
 
 int CInputManager::GetPortIndex(const std::string &address) const
 {
-  return CControllerTopology::GetInstance().GetPortIndex(address);
+  return m_topology.GetPortIndex(address);
 }
 
 bool CInputManager::GetConnectionPortIndex(const std::string &address, int& connectionPort) const
 {
-  return CControllerTopology::GetInstance().GetConnectionPortIndex(address, connectionPort);
+  return m_topology.GetConnectionPortIndex(address, connectionPort);
 }
 
 std::string CInputManager::GetAddress(unsigned int port) const
 {
-  return CControllerTopology::GetInstance().GetAddress(port);
+  return m_topology.GetAddress(port);
 }
 
 bool CInputManager::IsKeyboard(const std::string& portAddress) const
@@ -527,7 +520,7 @@ bool CInputManager::HasMotionProfile(unsigned int port) const
   if (port < m_controllers.size() && m_controllers[port])
     controllerIds.push_back(m_controllers[port]->ControllerID());
   else
-    controllerIds = CControllerTopology::GetInstance().AcceptedControllers(port);
+    controllerIds = m_topology.AcceptedControllers(port);
 
   for (const auto& controllerId : controllerIds)
   {

@@ -12,13 +12,6 @@ namespace LIBRETRO
   class CCheevosEnvironment
   {
   public:
-    static CCheevosEnvironment& Get(void);
-
-    void Initialize();
-
-    void Deinitialize();
-
-  private:
-    CCheevosEnvironment() = default;
+    static void Initialize();
   };
 } // namespace LIBRETRO

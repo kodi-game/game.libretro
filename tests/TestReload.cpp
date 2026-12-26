@@ -448,7 +448,11 @@ int main(int argc, char** argv)
   // Kodi has passed the core's name since game API 8.2.1
   const bool olderKodi = std::strcmp(scenario, "core_name_older_kodi") == 0;
   const bool testUnnamedHardcore = std::strcmp(scenario, "hardcore_unnamed_core") == 0;
+  const bool testHardcoreNextCore = std::strcmp(scenario, "hardcore_next_core") == 0;
+  const bool testLateCallbacks = std::strcmp(scenario, "callbacks_after_destroy") == 0;
   const bool testAudioThread = std::strcmp(scenario, "audio_core_thread") == 0;
+  const bool testAudioCallback = std::strcmp(scenario, "audio_callback") == 0;
+  const bool testAudioCallbackAtStart = std::strcmp(scenario, "audio_callback_at_start") == 0;
   const bool testVfs = std::strcmp(scenario, "vfs_v5") == 0;
   const bool testKeptGameInfo = std::strcmp(scenario, "reset_keeps_game_info") == 0;
   const bool testShutdown = std::strcmp(scenario, "speculative_shutdown") == 0;
@@ -467,6 +471,9 @@ int main(int argc, char** argv)
   const auto environment = reinterpret_cast<bool (*)(unsigned, void*)>(
       dlsym(coreLibrary, "test_core_environment"));
   Require(environment != nullptr, "fixture environment unavailable");
+  const auto video = reinterpret_cast<void (*)(const void*, unsigned, unsigned, size_t)>(
+      dlsym(coreLibrary, "test_core_video"));
+  Require(video != nullptr, "fixture video unavailable");
   ReloadCoreState& core = *getCoreState();
   core.memoryMaps = testMemoryMap;
   core.memoryLoad = memoryRetry || testKeptGameInfo;
@@ -476,6 +483,11 @@ int main(int argc, char** argv)
   core.growGeometry = testGrowth;
   geometryGrowth = testGrowth;
   core.audioThread = testAudioThread;
+  core.audioCallback = testAudioCallback;
+  core.audioCallbackAtStart = testAudioCallbackAtStart;
+  // RetroAchievements has hardcore rules for this emulator's options
+  if (testHardcoreNextCore)
+    core.libraryName = "Snes9x";
   slowAudioClose = testAudioThread;
   void* library = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
   if (!library)
@@ -668,7 +680,7 @@ int main(int argc, char** argv)
     properties.resource_directories = resourceDirectories + 1;
     properties.resource_directory_count = 1;
   }
-  if (testCoreName)
+  if (testCoreName || testHardcoreNextCore)
     properties.libretro_core = "reload_libretro";
   AddonToKodiFuncTable_Game gameCallbacks{};
   gameCallbacks.OpenStream = OpenStream;
@@ -863,6 +875,32 @@ int main(int argc, char** argv)
     Require(gameFunctions.RCSetHardcoreEnabled(&game, false) == GAME_ERROR_NO_ERROR,
             "turning hardcore off must always succeed");
     std::puts("PASS: hardcore refused for a core with no libretro name");
+  }
+  else if (testHardcoreNextCore)
+  {
+    retro_variable options[] = {{"snes9x_region", "Region; auto|ntsc|pal"}, {nullptr, nullptr}};
+    const auto region = [&]()
+    {
+      Require(environment(RETRO_ENVIRONMENT_SET_VARIABLES, options), "option registration failed");
+      Require(functions.setting_change_string(interface.addonBase, "snes9x_region", "pal") ==
+                  ADDON_STATUS_OK,
+              "setting change failed");
+      retro_variable value{"snes9x_region", nullptr};
+      Require(environment(RETRO_ENVIRONMENT_GET_VARIABLE, &value) && value.value != nullptr,
+              "option lookup failed");
+      return std::string(value.value);
+    };
+    Require(gameFunctions.RCSetHardcoreEnabled(&game, true) == GAME_ERROR_NO_ERROR,
+            "hardcore must be accepted for a named core");
+    Require(region() == "auto", "hardcore must hold back a value it doesn't allow");
+
+    // Kodi only sends the modes to a signed-in player, so the next core is
+    // told nothing about hardcore after signing out
+    recreate();
+    Require(gameFunctions.SetRetroAchievementsCredentials(&game, "", "") == GAME_ERROR_NO_ERROR,
+            "signing out failed");
+    Require(region() == "pal", "the previous core's hardcore mode held a setting back");
+    std::printf("PASS: %s\n", scenario);
   }
   else if (testVfs)
   {
@@ -1577,6 +1615,53 @@ int main(int argc, char** argv)
     }
     std::puts("PASS: audio from a core's own thread stays out of a closing stream");
   }
+  else if (testAudioCallback)
+  {
+    for (unsigned cycle = 0; cycle < 2; ++cycle)
+    {
+      const bool standalone = cycle == 1;
+      const GAME_ERROR loaded = standalone ? gameFunctions.LoadStandalone(&game)
+                                           : gameFunctions.LoadGame(&game, "reload.test");
+      Require(loaded == GAME_ERROR_NO_ERROR, "audio callback load failed");
+      Require(core.audioEnabled, "the core's audio callback wasn't enabled after load");
+      // Like Kodi, which asks for audio after each frame
+      Require(gameFunctions.RunFrame(&game) == GAME_ERROR_NO_ERROR, "running a frame failed");
+      Require(gameFunctions.AudioAvailable(&game) == GAME_ERROR_NO_ERROR,
+              "asking for audio failed");
+      Require(audioPackets == cycle + 1, "the core's audio callback gave no audio");
+      Require(gameFunctions.UnloadGame(&game) == GAME_ERROR_NO_ERROR, "unloading failed");
+      Require(!core.audioEnabled && core.audioDisables == cycle + 1,
+              "the core's audio callback wasn't disabled when the game unloaded");
+    }
+    core.failAfterAudioCallback = true;
+    Require(gameFunctions.LoadGame(&game, "reload.test") == GAME_ERROR_FAILED,
+            "the failing load succeeded");
+    core.failAfterAudioCallback = false;
+    // A core that registers the callback for one game only, like xemu with Audio Thread off
+    core.audioCallback = false;
+    Require(gameFunctions.LoadGame(&game, "reload.test") == GAME_ERROR_NO_ERROR,
+            "load without an audio callback failed");
+    Require(!core.audioEnabled, "an earlier load's audio callback was enabled");
+    Require(gameFunctions.AudioAvailable(&game) == GAME_ERROR_NOT_IMPLEMENTED,
+            "an earlier load's audio callback was kept");
+    Require(gameFunctions.UnloadGame(&game) == GAME_ERROR_NO_ERROR, "unloading failed");
+    Require(core.audioDisablesAfterUnload == 0,
+            "the core's audio callback was disabled after the core unloaded the game");
+    std::printf("PASS: %s\n", scenario);
+  }
+  else if (testAudioCallbackAtStart)
+  {
+    for (unsigned cycle = 0; cycle < 2; ++cycle)
+    {
+      Require(gameFunctions.LoadGame(&game, "reload.test") == GAME_ERROR_NO_ERROR,
+              "audio callback load failed");
+      Require(core.audioEnabled, "the audio callback registered before any game wasn't enabled");
+      Require(gameFunctions.AudioAvailable(&game) == GAME_ERROR_NO_ERROR,
+              "the audio callback registered before any game was dropped");
+      Require(gameFunctions.UnloadGame(&game) == GAME_ERROR_NO_ERROR, "unloading failed");
+    }
+    std::printf("PASS: %s\n", scenario);
+  }
 #if defined(HAVE_GAME_RUNAHEAD_API)
   else if (testShutdown)
   {
@@ -1643,6 +1728,18 @@ int main(int argc, char** argv)
     }
   }
   functions.destroy(interface.addonBase);
+  if (testLateCallbacks)
+  {
+    // A core's own threads can call it after retro_deinit()
+    const char* directory = nullptr;
+    Require(!environment(RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY, &directory),
+            "a destroyed instance answered the core");
+    const unsigned int packets = videoPackets;
+    const uint16_t frame[4]{};
+    video(frame, 2, 2, 4);
+    Require(videoPackets == packets, "a destroyed instance took a frame");
+    std::printf("PASS: %s\n", scenario);
+  }
   if (testContentOverride)
   {
     Require(core.persistentDataAtDeinit, "persistent game data must last until retro_deinit() returns");

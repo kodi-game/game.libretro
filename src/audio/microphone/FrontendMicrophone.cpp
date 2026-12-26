@@ -8,6 +8,7 @@
 #include "FrontendMicrophone.h"
 
 #include "IMicrophone.h"
+#include "client.h"
 
 #include <kodi/General.h>
 
@@ -22,26 +23,21 @@ namespace
   // RetroArch's default
   constexpr unsigned int DEFAULT_RATE = 48000;
 
-  // The libretro API lets a core open several microphones, but RetroArch opens
-  // only one at a time, so no core counts on more. Four leaves room for one per
-  // player.
-  constexpr size_t MAX_MICROPHONES = 4;
+  using Microphone = CFrontendMicrophone::Microphone;
 
-  struct Microphone
+  std::array<Microphone, CFrontendMicrophone::MAX_MICROPHONES>* Microphones()
   {
-    bool bOpen = false;
-    bool bCapturing = false;
-    unsigned int rate = 0;
-    std::unique_ptr<IMicrophone> device;
-  };
-
-  // Handles point into this array, so one the core keeps after CloseAll() is
-  // rejected rather than dangling
-  std::array<Microphone, MAX_MICROPHONES> microphones;
+    CGameLibRetro* addon = CGameLibRetro::Current();
+    return addon != nullptr ? &addon->Environment().Microphones().Slots() : nullptr;
+  }
 
   Microphone* GetMicrophone(const retro_microphone_t* handle)
   {
-    for (Microphone& microphone : microphones)
+    auto* microphones = Microphones();
+    if (microphones == nullptr)
+      return nullptr;
+
+    for (Microphone& microphone : *microphones)
     {
       if (handle == reinterpret_cast<const retro_microphone_t*>(&microphone))
         return microphone.bOpen ? &microphone : nullptr;
@@ -51,7 +47,11 @@ namespace
 
   retro_microphone_t* RETRO_CALLCONV OpenMic(const retro_microphone_params_t* params)
   {
-    for (Microphone& microphone : microphones)
+    auto* microphones = Microphones();
+    if (microphones == nullptr)
+      return nullptr;
+
+    for (Microphone& microphone : *microphones)
     {
       if (!microphone.bOpen)
       {
@@ -66,7 +66,7 @@ namespace
       }
     }
 
-    kodi::Log(ADDON_LOG_ERROR, "Can't open more than %zu microphones", microphones.size());
+    kodi::Log(ADDON_LOG_ERROR, "Can't open more than %zu microphones", microphones->size());
     return nullptr;
   }
 
@@ -143,6 +143,6 @@ bool CFrontendMicrophone::GetInterface(retro_microphone_interface& microphoneInt
 
 void CFrontendMicrophone::CloseAll()
 {
-  for (Microphone& microphone : microphones)
+  for (Microphone& microphone : m_microphones)
     microphone = Microphone();
 }

@@ -65,12 +65,8 @@ constexpr size_t HTTP_READ_CHUNK = 4096;
 
 } // namespace
 
-CCheevos::CCheevos() = default;
-
-CCheevos& CCheevos::Get()
+CCheevos::CCheevos(CLibretroEnvironment& environment) : m_environment(environment)
 {
-  static CCheevos instance;
-  return instance;
 }
 
 void CCheevos::Initialize(kodi::addon::CInstanceGame* gameInstance,
@@ -266,7 +262,7 @@ bool CCheevos::SetHardcoreEnabled(bool enabled)
 
   // Values held back while hardcore was on reach the core now
   if (!enabled)
-    CLibretroEnvironment::Get().ApplyHeldSettings();
+    m_environment.ApplyHeldSettings();
 
   kodi::Log(ADDON_LOG_INFO, "CCheevos: hardcore mode %s", enabled ? "enabled" : "disabled");
 
@@ -362,7 +358,7 @@ std::string CCheevos::FindHardcoreConflict() const
     if (disallowed == nullptr)
       continue;
 
-    const auto setting = CLibretroEnvironment::Get().FindSettingValue(
+    const auto setting = m_environment.FindSettingValue(
         [disallowed](const std::string& name, const std::string& value)
         { return !rc_libretro_is_setting_allowed(disallowed, name.c_str(), value.c_str()); });
     if (setting)
@@ -1111,7 +1107,7 @@ void CCheevos::RcheevosGameLoadCallback(int result, const char* errorMessage,
                 conflict.c_str());
       cheevos->m_hardcoreEnabled = false;
       rc_client_set_hardcore_enabled(client, 0);
-      CLibretroEnvironment::Get().ApplyHeldSettings();
+      cheevos->m_environment.ApplyHeldSettings();
     }
   }
 

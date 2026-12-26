@@ -35,6 +35,7 @@ namespace LIBRETRO
     GAME_ERROR HwContextReset(void);
     GAME_ERROR HwContextDestroy(void);
     void ResetHardwareRendering();
+    void ResetGameAudioCallback();
     GAME_ERROR AudioEnable(bool enabled);
     GAME_ERROR AudioAvailable(void);
     GAME_ERROR FrameTime(int64_t);
@@ -60,8 +61,8 @@ namespace LIBRETRO
     void SetKeyboardEvent(KeyboardEventCallback callback)       { m_retro_keyboard_event = callback; }
     void SetHwContextReset(HwContextResetCallback callback)     { m_retro_hw_context_reset = callback; }
     void SetHwContextDestroy(HwContextDestroyCallback callback) { m_retro_hw_context_destroy = callback; }
-    void SetAudioEnable(AudioEnableCallback callback)           { m_retro_audio_set_state_callback = callback; }
-    void SetAudioAvailable(AudioAvailableCallback callback)     { m_retro_audio_callback = callback; }
+    void SetAudioCallback(AudioAvailableCallback callback, AudioEnableCallback setState);
+    void SetLoadingGame(bool loading)                           { m_loadingGame = loading; }
     void SetFrameTime(FrameTimeCallback callback)               { m_retro_frame_time_callback = callback; }
     void SetSetEjectState(retro_set_eject_state_t callback)         { m_retro_set_eject_state = callback; }
     void SetGetEjectState(retro_get_eject_state_t callback)         { m_retro_get_eject_state = callback; }
@@ -84,6 +85,8 @@ namespace LIBRETRO
     bool m_hwContextReset{false};
     AudioEnableCallback      m_retro_audio_set_state_callback;
     AudioAvailableCallback   m_retro_audio_callback;
+    bool m_loadingGame{false};
+    bool m_gameAudioCallback{false};
     FrameTimeCallback        m_retro_frame_time_callback;
     retro_set_eject_state_t     m_retro_set_eject_state;
     retro_get_eject_state_t     m_retro_get_eject_state;

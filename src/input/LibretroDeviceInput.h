@@ -16,12 +16,17 @@
 
 namespace LIBRETRO
 {
+  class CButtonMapper;
+  class CClientBridge;
+
   typedef unsigned int libretro_device_t;
 
   class CLibretroDeviceInput
   {
   public:
-    CLibretroDeviceInput(const std::string &controllerId);
+    CLibretroDeviceInput(const std::string &controllerId,
+                         CButtonMapper& buttonMapper,
+                         CClientBridge& clientBridge);
 
     bool  ButtonState(unsigned int buttonIndex) const;
     float AnalogButtonState(unsigned int buttonIndex) const;
@@ -44,6 +49,9 @@ namespace LIBRETRO
                       const std::string &feature,
                       unsigned int keyIndex,
                       const game_key_event &keyEvent);
+
+    CButtonMapper& m_buttonMapper;
+    CClientBridge& m_clientBridge;
 
     //! \brief Features already reported, so each is logged once not per press
     std::set<std::string> m_reportedFeatures;

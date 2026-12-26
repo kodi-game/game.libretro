@@ -67,46 +67,41 @@ void SAFE_DELETE_GAME_INFO(std::vector<CGameInfoLoader*>& vec)
 }
 
 CGameLibRetro::CGameLibRetro()
+  : m_input(m_topology, m_buttonMapper, m_clientBridge), m_cheevos(m_environment)
 {
 }
 
 CGameLibRetro::~CGameLibRetro()
 {
-  /* TODO
-  m_clientBridge.AudioEnable(false);
-  */
-
-  CInputManager::Get().ClosePorts();
+  m_input.ClosePorts();
 
   // Drain rc_client callbacks and destroy derived RAM pointers while the core
   // is still alive, including destruction without an explicit UnloadGame().
   if (m_contentLoaded)
     UnloadGame();
   else
-    CCheevos::Get().Deinitialize();
+    m_cheevos.Deinitialize();
 
-  // The next instance may be another core. Not done in Deinitialize(), which
-  // also runs as each game starts, after Create() named this one.
-  CCheevos::Get().SetCoreIdentity("", "", "");
-
-  CLibretroEnvironment::Get().CloseStreams();
+  m_environment.CloseStreams();
   if (m_coreInitialized)
     m_client.retro_deinit();
   m_memory.Deinitialize();
 
-  CControllerTopology::GetInstance().Clear();
-
-  CLibretroEnvironment::Get().Deinitialize();
-  CCheevosEnvironment::Get().Deinitialize();
+  m_environment.Deinitialize();
 
   CLog::Get().SetType(SYS_LOG_TYPE_CONSOLE);
 
   SAFE_DELETE_GAME_INFO(m_gameInfo);
   SAFE_DELETE_GAME_INFO(m_persistentGameInfo);
+
+  CGameLibRetro* self = this;
+  s_current.compare_exchange_strong(self, nullptr);
 }
 
 ADDON_STATUS CGameLibRetro::Create()
 {
+  s_current = this;
+
   try
   {
     std::string dllPath = GameClientDllPath();
@@ -131,17 +126,17 @@ ADDON_STATUS CGameLibRetro::Create()
     m_memory.Initialize(m_client.retro_get_memory_data, m_client.retro_get_memory_size);
 
     // Environment must be initialized before calling retro_init()
-    CLibretroEnvironment::Get().InitializeEnvironment(this, &m_client, &m_clientBridge);
-    CCheevosEnvironment::Get().Initialize();
+    m_environment.InitializeEnvironment(this, &m_client, &m_clientBridge);
+    CCheevosEnvironment::Initialize();
 
-    CButtonMapper::Get().LoadButtonMap();
-    CControllerTopology::GetInstance().LoadTopology();
+    m_buttonMapper.LoadButtonMap(m_environment);
+    m_topology.LoadTopology(m_environment);
 
 
     m_client.retro_init();
     m_coreInitialized = true;
 
-    CLibretroEnvironment::Get().InitializeCallbacks();
+    m_environment.InitializeCallbacks();
 
     // Log core info
     retro_system_info systemInfo = { };
@@ -158,7 +153,7 @@ ADDON_STATUS CGameLibRetro::Create()
 
     // RetroAchievements is told which emulator this is
     const std::string libretroCore = GetLibretroCore(*this);
-    CCheevos::Get().SetCoreIdentity(libretroCore, libraryName, libraryVersion);
+    m_cheevos.SetCoreIdentity(libretroCore, libraryName, libraryVersion);
 
     dsyslog("CORE: ----------------------------------");
     dsyslog("CORE: Library name:    %s", libraryName.c_str());
@@ -184,11 +179,6 @@ ADDON_STATUS CGameLibRetro::Create()
       esyslog("CORE: VFS support doesn't match addon.xml: %s", SupportsVFS() ? "true" : "false");
       throw ADDON_STATUS_PERMANENT_FAILURE;
     }
-
-    /* TODO
-    // Initialize libretro's extended audio interface
-    m_clientBridge.AudioEnable(true);
-    */
   }
   catch (const ADDON_STATUS& status)
   {
@@ -204,7 +194,7 @@ ADDON_STATUS CGameLibRetro::SetSetting(const std::string& settingName, const kod
   if (settingName == "" || settingValue.empty())
     return ADDON_STATUS_UNKNOWN;
 
-  CLibretroEnvironment::Get().SetSetting(settingName, settingValue.GetString());
+  m_environment.SetSetting(settingName, settingValue.GetString());
 
   return ADDON_STATUS_OK;
 }
@@ -247,7 +237,7 @@ GAME_ERROR CGameLibRetro::LoadGame(const std::string& url)
 
   if (bResult)
   {
-    CCheevos::Get().Initialize(this, url, m_memory);
+    m_cheevos.Initialize(this, url, m_memory);
     return GAME_ERROR_NO_ERROR;
   }
 
@@ -298,8 +288,8 @@ GAME_ERROR CGameLibRetro::LoadStandalone()
 
 bool CGameLibRetro::LoadGameInternal(const retro_game_info* gameInfo)
 {
-  auto& environment = CLibretroEnvironment::Get();
-  CCheevos::Get().Deinitialize();
+  auto& environment = m_environment;
+  m_cheevos.Deinitialize();
   environment.ResetLoadState();
   m_memory.BeginContent();
 
@@ -307,12 +297,15 @@ bool CGameLibRetro::LoadGameInternal(const retro_game_info* gameInfo)
   bool loaded;
   {
     CMissingFileWatcher::Scope watch(m_missingFiles, environment.GetSystemDirectory());
+    m_clientBridge.SetLoadingGame(true);
     loaded = m_client.retro_load_game(gameInfo);
+    m_clientBridge.SetLoadingGame(false);
   }
 
   if (loaded)
   {
     m_contentLoaded = true;
+    m_clientBridge.AudioEnable(true);
     return true;
   }
 
@@ -334,12 +327,13 @@ GAME_ERROR CGameLibRetro::UnloadGame()
 {
   GAME_ERROR error = GAME_ERROR_FAILED;
 
-  CCheevos::Get().Deinitialize();
+  m_cheevos.Deinitialize();
+  m_clientBridge.AudioEnable(false);
   m_client.retro_unload_game();
   m_contentLoaded = false;
 
-  CLibretroEnvironment::Get().CloseStreams();
-  CFrontendMicrophone::CloseAll();
+  m_environment.CloseStreams();
+  m_environment.Microphones().CloseAll();
   m_memory.EndContent();
 
   error = GAME_ERROR_NO_ERROR;
@@ -396,16 +390,16 @@ GAME_ERROR CGameLibRetro::GetGameTiming(game_system_timing& timing_info)
   timing_info.sample_rate = retro_info.timing.sample_rate;
 
   // Report info to CLibretroEnvironment
-  CLibretroEnvironment::Get().UpdateVideoGeometry(retro_info.geometry, true);
-  CLibretroEnvironment::Get().VideoTiming().SetFrameRate(retro_info.timing.fps);
-  CLibretroEnvironment::Get().AudioTiming().SetSampleRate(retro_info.timing.sample_rate);
+  m_environment.UpdateVideoGeometry(retro_info.geometry, true);
+  m_environment.VideoTiming().SetFrameRate(retro_info.timing.fps);
+  m_environment.AudioTiming().SetSampleRate(retro_info.timing.sample_rate);
 
   // The geometry the hardware rendering stream needs is now known, so bring the
   // core's context up before the frontend asks anything that depends on it.
   // Failing here fails the load: a core that asked for hardware rendering and
   // did not get it cannot be run, and this is the last point at which the
   // frontend will still abandon the game cleanly.
-  if (!CLibretroEnvironment::Get().Video().OpenHwStream())
+  if (!m_environment.Video().OpenHwStream())
     return GAME_ERROR_FAILED;
 
   return GAME_ERROR_NO_ERROR;
@@ -429,22 +423,21 @@ GAME_ERROR CGameLibRetro::RunFrame()
   m_frameTimeDelta = delta;
   m_clientBridge.FrameTime(delta);
 
-  CLibretroEnvironment::Get().OnFrameBegin();
+  m_environment.OnFrameBegin();
 
   // Logged once, to separate a core that is not being run at all from one that
   // runs but never presents a frame. A black picture looks the same either way.
-  static bool bLoggedFirstRun = false;
-  if (!bLoggedFirstRun)
+  if (!m_loggedFirstRun)
   {
-    bLoggedFirstRun = true;
+    m_loggedFirstRun = true;
     kodi::Log(ADDON_LOG_INFO, "Running the core's first frame");
   }
 
   m_client.retro_run();
 
-  CCheevos::Get().DoFrame();
+  m_cheevos.DoFrame();
 
-  CLibretroEnvironment::Get().OnFrameEnd();
+  m_environment.OnFrameEnd();
 
   return GAME_ERROR_NO_ERROR;
 }
@@ -452,18 +445,18 @@ GAME_ERROR CGameLibRetro::RunFrame()
 #if defined(HAVE_GAME_RUNAHEAD_API)
 GAME_ERROR CGameLibRetro::RunFrameSpeculative()
 {
-  if (CLibretroEnvironment::Get().IsSerializationIncomplete())
+  if (m_environment.IsSerializationIncomplete())
     return GAME_ERROR_NOT_IMPLEMENTED;
 
   // The frontend rolls this frame back, so achievements are left to the real
   // frames, and the core is given the real frame's time step
   m_clientBridge.FrameTime(m_frameTimeDelta);
 
-  CLibretroEnvironment::Get().OnFrameBegin(true);
+  m_environment.OnFrameBegin(true);
 
   m_client.retro_run();
 
-  CLibretroEnvironment::Get().OnFrameEnd();
+  m_environment.OnFrameEnd();
 
   return GAME_ERROR_NO_ERROR;
 }
@@ -472,14 +465,14 @@ GAME_ERROR CGameLibRetro::RunFrameSpeculative()
 GAME_ERROR CGameLibRetro::Reset()
 {
   m_client.retro_reset();
-  CCheevos::Get().ResetRuntime();
+  m_cheevos.ResetRuntime();
 
   return GAME_ERROR_NO_ERROR;
 }
 
 GAME_ERROR CGameLibRetro::HwContextReset()
 {
-  if (CLibretroEnvironment::Get().Video().GetHwFramebuffer() == 0)
+  if (m_environment.Video().GetHwFramebuffer() == 0)
   {
     kodi::Log(ADDON_LOG_ERROR, "Cannot reset hardware context without a framebuffer");
     return GAME_ERROR_FAILED;
@@ -505,9 +498,6 @@ GAME_ERROR CGameLibRetro::HwContextDestroy()
  *
  * This extended interface is not recommended for use with emulators which
  * have highly synchronous audio.
- *
- * This function is not part of the Game API yet. It has been implemented
- * here in case a libretro core requires the extended audio interface.
  */
 GAME_ERROR CGameLibRetro::AudioAvailable()
 {
@@ -516,12 +506,12 @@ GAME_ERROR CGameLibRetro::AudioAvailable()
 
 bool CGameLibRetro::HasFeature(const std::string& controller_id, const std::string& feature_name)
 {
-  return CButtonMapper::Get().GetLibretroIndex(controller_id, feature_name) >= 0;
+  return m_buttonMapper.GetLibretroIndex(controller_id, feature_name) >= 0;
 }
 
 game_input_topology* CGameLibRetro::GetTopology()
 {
-  return CControllerTopology::GetInstance().GetTopology();
+  return m_topology.GetTopology();
 }
 
 void CGameLibRetro::FreeTopology(game_input_topology* topology)
@@ -531,7 +521,7 @@ void CGameLibRetro::FreeTopology(game_input_topology* topology)
 
 void CGameLibRetro::SetControllerLayouts(const std::vector<kodi::addon::GameControllerLayout>& controllers)
 {
-  CInputManager::Get().SetControllerLayouts(controllers);
+  m_input.SetControllerLayouts(controllers);
 }
 
 bool CGameLibRetro::EnableKeyboard(bool enable, const std::string& controller_id)
@@ -540,11 +530,11 @@ bool CGameLibRetro::EnableKeyboard(bool enable, const std::string& controller_id
 
   if (enable)
   {
-    bSuccess = CInputManager::Get().EnableKeyboard(controller_id);
+    bSuccess = m_input.EnableKeyboard(controller_id);
   }
   else
   {
-    CInputManager::Get().DisableKeyboard();
+    m_input.DisableKeyboard();
     bSuccess = true;
   }
 
@@ -557,11 +547,11 @@ bool CGameLibRetro::EnableMouse(bool enable, const std::string& controller_id)
 
   if (enable)
   {
-    bSuccess = CInputManager::Get().EnableMouse(controller_id);
+    bSuccess = m_input.EnableMouse(controller_id);
   }
   else
   {
-    CInputManager::Get().DisableMouse();
+    m_input.DisableMouse();
     bSuccess = true;
   }
 
@@ -576,10 +566,10 @@ bool CGameLibRetro::ConnectController(bool connect, const std::string& port_addr
   if (connect)
     strController = controller_id;
 
-  int port = CInputManager::Get().GetPortIndex(strPortAddress);
+  int port = m_input.GetPortIndex(strPortAddress);
   if (port < 0)
   {
-    if (!CInputManager::Get().IsKeyboard(strPortAddress) && !CInputManager::Get().IsMouse(strPortAddress))
+    if (!m_input.IsKeyboard(strPortAddress) && !m_input.IsMouse(strPortAddress))
       esyslog("Failed to connect controller, invalid port address: %s", strPortAddress.c_str());
   }
   else
@@ -588,16 +578,16 @@ bool CGameLibRetro::ConnectController(bool connect, const std::string& port_addr
 
     if (connect)
     {
-      device = CInputManager::Get().ConnectController(strPortAddress, controller_id);
+      device = m_input.ConnectController(strPortAddress, controller_id);
     }
     else
     {
-      CInputManager::Get().DisconnectController(strPortAddress);
+      m_input.DisconnectController(strPortAddress);
     }
 
     // Get connection port override if specified
     int connectionPort = -1;
-    if (CInputManager::Get().GetConnectionPortIndex(strPortAddress, connectionPort))
+    if (m_input.GetConnectionPortIndex(strPortAddress, connectionPort))
       port = connectionPort;
 
     if (port >= 0)
@@ -621,7 +611,7 @@ bool CGameLibRetro::ConnectController(bool connect, const std::string& port_addr
 
 bool CGameLibRetro::InputEvent(const game_input_event& event)
 {
-  return CInputManager::Get().InputEvent(event);
+  return m_input.InputEvent(event);
 }
 
 size_t CGameLibRetro::SerializeSize()
@@ -652,18 +642,18 @@ GAME_ERROR CGameLibRetro::Deserialize(const uint8_t* data, size_t size)
 #if defined(HAVE_GAME_RUNAHEAD_API)
 GAME_ERROR CGameLibRetro::SerializeSpeculative(uint8_t* data, size_t size)
 {
-  CLibretroEnvironment::Get().SetRunaheadState(true);
+  m_environment.SetRunaheadState(true);
   const GAME_ERROR error = Serialize(data, size);
-  CLibretroEnvironment::Get().SetRunaheadState(false);
+  m_environment.SetRunaheadState(false);
 
   return error;
 }
 
 GAME_ERROR CGameLibRetro::DeserializeSpeculative(const uint8_t* data, size_t size)
 {
-  CLibretroEnvironment::Get().SetRunaheadState(true);
+  m_environment.SetRunaheadState(true);
   const GAME_ERROR error = Deserialize(data, size);
-  CLibretroEnvironment::Get().SetRunaheadState(false);
+  m_environment.SetRunaheadState(false);
 
   return error;
 }
@@ -671,7 +661,7 @@ GAME_ERROR CGameLibRetro::DeserializeSpeculative(const uint8_t* data, size_t siz
 
 size_t CGameLibRetro::AchievementStateSize()
 {
-  return CCheevos::Get().ProgressSize();
+  return m_cheevos.ProgressSize();
 }
 
 GAME_ERROR CGameLibRetro::SerializeAchievements(uint8_t* data, size_t size)
@@ -682,7 +672,7 @@ GAME_ERROR CGameLibRetro::SerializeAchievements(uint8_t* data, size_t size)
   // The frontend asked how much was needed and sized the buffer from the
   // answer, so a short write here means the runtime grew in between rather
   // than anything being wrong
-  if (CCheevos::Get().SerializeProgress(data, size) == 0)
+  if (m_cheevos.SerializeProgress(data, size) == 0)
     return GAME_ERROR_FAILED;
 
   return GAME_ERROR_NO_ERROR;
@@ -696,7 +686,7 @@ GAME_ERROR CGameLibRetro::DeserializeAchievements(const uint8_t* data, size_t si
   // it holds for the abandoned timeline would survive the restore and could
   // fire a trigger the player never earned. DeserializeProgress() resets on
   // an empty buffer for exactly that reason.
-  if (!CCheevos::Get().DeserializeProgress(data, size))
+  if (!m_cheevos.DeserializeProgress(data, size))
     return GAME_ERROR_FAILED;
 
   return GAME_ERROR_NO_ERROR;
@@ -720,7 +710,7 @@ GAME_ERROR CGameLibRetro::SetCheat(unsigned int index, bool enabled, const std::
 {
   // Refused here as well as in the frontend: this is the last point before the
   // core, and RetroAchievements forbids cheats in hardcore
-  if (CCheevos::Get().IsHardcoreEnabled())
+  if (m_cheevos.IsHardcoreEnabled())
   {
     kodi::Log(ADDON_LOG_INFO, "Refusing to set a cheat in hardcore mode");
     return GAME_ERROR_REJECTED;
@@ -733,25 +723,25 @@ GAME_ERROR CGameLibRetro::SetCheat(unsigned int index, bool enabled, const std::
 
 GAME_ERROR CGameLibRetro::SetRetroAchievementsCredentials(const std::string& username, const std::string& token)
 {
-  CCheevos::Get().SetCredentials(username, token);
+  m_cheevos.SetCredentials(username, token);
   return GAME_ERROR_NO_ERROR;
 }
 
 GAME_ERROR CGameLibRetro::RCSetHardcoreEnabled(bool enabled)
 {
-  return CCheevos::Get().SetHardcoreEnabled(enabled) ? GAME_ERROR_NO_ERROR : GAME_ERROR_REJECTED;
+  return m_cheevos.SetHardcoreEnabled(enabled) ? GAME_ERROR_NO_ERROR : GAME_ERROR_REJECTED;
 }
 
 GAME_ERROR CGameLibRetro::RCSetEncoreModeEnabled(bool enabled)
 {
-  CCheevos::Get().SetEncoreModeEnabled(enabled);
+  m_cheevos.SetEncoreModeEnabled(enabled);
   return GAME_ERROR_NO_ERROR;
 }
 
 #if defined(HAVE_GAME_RC_ACHIEVEMENT_SETS)
 GAME_ERROR CGameLibRetro::RCSetAchievementSetEnabled(unsigned int setId, bool enabled)
 {
-  return CCheevos::Get().SetAchievementSetEnabled(setId, enabled) ? GAME_ERROR_NO_ERROR
+  return m_cheevos.SetAchievementSetEnabled(setId, enabled) ? GAME_ERROR_NO_ERROR
                                                                   : GAME_ERROR_INVALID_PARAMETERS;
 }
 #endif

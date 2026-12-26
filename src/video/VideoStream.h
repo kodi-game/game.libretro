@@ -42,7 +42,12 @@ namespace LIBRETRO
 
     void AddFrame(const uint8_t* data, unsigned int size, unsigned int width, unsigned int height, GAME_PIXEL_FORMAT format, GAME_VIDEO_ROTATION rotation);
     void DupeFrame() { } // Not supported
-    void RenderHwFrame(unsigned int width, unsigned int height);
+    void RenderHwFrame(unsigned int width, unsigned int height, GAME_VIDEO_ROTATION rotation);
+
+    /*!
+     * \brief Log the first frame of each kind the core sends
+     */
+    void LogFirstFrame(const void* data, unsigned int width, unsigned int height);
 
     bool OpenHwStream();
 
@@ -65,5 +70,9 @@ namespace LIBRETRO
     std::unique_ptr<game_stream_buffer> m_framebuffer;
     unsigned int m_framebufferWidth = 0;
     unsigned int m_framebufferHeight = 0;
+
+    bool m_loggedHwFrame = false;
+    bool m_loggedDupeFrame = false;
+    bool m_loggedSwFrame = false;
   };
 }

@@ -52,8 +52,15 @@ struct ReloadCoreState
   unsigned unloads{};
   bool deinitializedWithContent{};
   bool audioThread{};
+  bool audioCallback{};
+  bool audioCallbackAtStart{};
+  bool failAfterAudioCallback{};
+  bool audioEnabled{};
+  unsigned audioDisables{};
+  unsigned audioDisablesAfterUnload{};
   bool keepGameInfo{};
   bool resetFoundGameInfo{};
   bool shutdownOnRun{};
   bool messageOnRun{};
+  const char* libraryName{"Reload test"};
 };
