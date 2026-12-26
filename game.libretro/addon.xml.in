@@ -16,6 +16,7 @@
       <icon>icon.png</icon>
     </assets>
     <summary lang="bs_BA">Sloj kompatibilnosti Libretra za Kodijev API za igre</summary>
+    <summary lang="ca_ES">Capa de compatibilitat de libretro per a l&apos;API de jocs de Kodi</summary>
     <summary lang="cs_CZ">Vrstva kompatibility libretro pro herní API Kodi</summary>
     <summary lang="da_DK">Libretro kompatibilitetslag til Kodi&apos;s Game API</summary>
     <summary lang="de_DE">Libretro-Kompatibilitätsschicht für Kodis Spiele-API</summary>
@@ -28,6 +29,7 @@
     <summary lang="sv_SE">Libretro-kompatibilitetslager för Kodis Game API</summary>
     <summary lang="zh_CN">用于 Kodi 游戏 API 的 Libretro 兼容层</summary>
     <description lang="bs_BA">Ovaj dodatak pruža omotač za libretro jezgre, omogućavajući im da se učitaju kao dodaci za igre.</description>
+    <description lang="ca_ES">Aquest complement proporciona un embolcall per als nuclis libretro, que permet carregar-los com a complements de jocs.</description>
     <description lang="cs_CZ">Tento doplněk poskytuje obalovou vrstvu pro jádra libretro a umožňuje je načítat jako herní doplňky.</description>
     <description lang="da_DK">Dette add-on giver en wrapper til libretro-kerner, så de kan indlæses som spil-add-ons.</description>
     <description lang="de_DE">Dieses Addon bietet einen Umwandler für Libretro-Cores, mit dem sie als Spielsystem Add-Ons für Kodi geladen und genutzt werden können.</description>
