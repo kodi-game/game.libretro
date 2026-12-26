@@ -685,7 +685,8 @@ int main(int argc, char** argv)
               "<controller id=\"pad\" type=\"RETRO_DEVICE_JOYPAD\">"
               "<feature name=\"start\" mapto=\"RETRO_DEVICE_ID_JOYPAD_START\"/></controller>"
               "<controller id=\"mouse\" type=\"RETRO_DEVICE_MOUSE\">"
-              "<feature name=\"right\" mapto=\"RETRO_DEVICE_ID_MOUSE_RIGHT\"/></controller>"
+              "<feature name=\"right\" mapto=\"RETRO_DEVICE_ID_MOUSE_RIGHT\"/>"
+              "<feature name=\"button4\" mapto=\"RETRO_DEVICE_ID_MOUSE_BUTTON_4\"/></controller>"
               "</buttonmap>");
     WriteText(addonResources + "/topology.xml",
               "<logicaltopology><port type=\"controller\" id=\"1\">"
@@ -894,18 +895,18 @@ int main(int argc, char** argv)
     static_assert(static_cast<unsigned>(RETRO_DEVICE_ID_JOYPAD_START) == RETRO_DEVICE_ID_MOUSE_RIGHT,
                   "the two buttons must share an ID");
     char pad[] = "pad", start[] = "start", mouse[] = "mouse", right[] = "right";
+    char button4[] = "button4";
     char* padButtons[] = {start};
-    char* mouseButtons[] = {right};
+    char* mouseButtons[] = {right, button4};
     game_controller_layout layouts[2]{};
     layouts[0].controller_id = pad;
     layouts[0].digital_buttons = padButtons;
+    layouts[0].digital_button_count = 1;
     layouts[1].controller_id = mouse;
     layouts[1].digital_buttons = mouseButtons;
+    layouts[1].digital_button_count = 2;
     for (auto& layout : layouts)
-    {
       layout.provides_input = true;
-      layout.digital_button_count = 1;
-    }
     gameFunctions.SetControllerLayouts(&game, layouts, 2);
     const auto press = [&](GAME_PORT_TYPE port, const char* controller, const char* button)
     {
@@ -922,6 +923,8 @@ int main(int argc, char** argv)
     { return core.inputState(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_START) != 0; };
     const auto mouseRight = [&]()
     { return core.inputState(0, RETRO_DEVICE_MOUSE, 0, RETRO_DEVICE_ID_MOUSE_RIGHT) != 0; };
+    const auto mouseButton4 = [&]()
+    { return core.inputState(0, RETRO_DEVICE_MOUSE, 0, RETRO_DEVICE_ID_MOUSE_BUTTON_4) != 0; };
 
     Require(gameFunctions.ConnectController(&game, true, "/1", pad) &&
                 press(GAME_PORT_CONTROLLER, pad, start),
@@ -940,6 +943,8 @@ int main(int argc, char** argv)
             "a mouse in a controller port must take a press");
     Require(mouseRight(), "the core must see the button of a mouse in a controller port");
     Require(!padStart(), "a mouse button must not be seen as a pad's button");
+    Require(!mouseButton4() && press(GAME_PORT_CONTROLLER, mouse, button4) && mouseButton4(),
+            "the core must see the mouse's fourth button");
     std::puts("PASS: pad and mouse buttons aren't mixed up");
   }
   else if (testVfs)
