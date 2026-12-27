@@ -386,7 +386,14 @@ bool CInputManager::ButtonState(libretro_device_t device, unsigned int port, uns
     {
       const DevicePtr &controller = m_controllers[port];
       if (controller)
-        bState = controller->Input().ButtonState(buttonIndex);
+      {
+        const bool isMouseRequest = device == RETRO_DEVICE_MOUSE;
+        const bool isMouseController = controller->Type() == RETRO_DEVICE_MOUSE;
+
+        // Mouse and joypad button IDs overlap
+        if (isMouseRequest == isMouseController)
+          bState = controller->Input().ButtonState(buttonIndex);
+      }
     }
 
     break;
