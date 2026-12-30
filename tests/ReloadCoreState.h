@@ -63,4 +63,5 @@ struct ReloadCoreState
   bool shutdownOnRun{};
   bool messageOnRun{};
   retro_input_state_t inputState{};
+  const char* libraryName{"Reload test"};
 };

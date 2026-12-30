@@ -7,7 +7,6 @@
 
 #include "VideoStream.h"
 #include "VideoGeometry.h"
-#include "libretro/LibretroEnvironment.h"
 
 #include "client.h"
 
@@ -264,7 +263,9 @@ void CVideoStream::AddFrame(const uint8_t* data, unsigned int size, unsigned int
   m_stream.AddData(packet);
 }
 
-void CVideoStream::RenderHwFrame(unsigned int width, unsigned int height)
+void CVideoStream::RenderHwFrame(unsigned int width,
+                                 unsigned int height,
+                                 GAME_VIDEO_ROTATION rotation)
 {
   if (m_addon == nullptr)
     return;
@@ -296,9 +297,29 @@ void CVideoStream::RenderHwFrame(unsigned int width, unsigned int height)
   packet.hw_framebuffer.width = width;
   packet.hw_framebuffer.height = height;
   packet.hw_framebuffer.display_aspect_ratio = m_geometry->DisplayAspectRatio();
-  packet.hw_framebuffer.rotation = CLibretroEnvironment::Get().GetVideoRotation();
+  packet.hw_framebuffer.rotation = rotation;
 
   m_stream.AddData(packet);
+}
+
+void CVideoStream::LogFirstFrame(const void* data, unsigned int width, unsigned int height)
+{
+  // Logged once per add-on instance, for each kind of frame a core can send. A
+  // core that shows nothing has either stopped calling this or is calling it in
+  // a way the frontend does not turn into a picture, and the two look identical
+  // from the outside.
+  bool* logged = (data == RETRO_HW_FRAME_BUFFER_VALID) ? &m_loggedHwFrame
+                 : (data == nullptr)                   ? &m_loggedDupeFrame
+                                                       : &m_loggedSwFrame;
+  if (!*logged)
+  {
+    *logged = true;
+    kodi::Log(ADDON_LOG_INFO, "First %s frame from the core: %ux%u",
+              (data == RETRO_HW_FRAME_BUFFER_VALID) ? "hardware"
+              : (data == nullptr)                   ? "duplicate"
+                                                    : "software",
+              width, height);
+  }
 }
 
 void CVideoStream::OnFrameBegin()

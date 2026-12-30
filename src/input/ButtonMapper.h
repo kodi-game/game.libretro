@@ -17,15 +17,14 @@ class TiXmlElement;
 
 namespace LIBRETRO
 {
+  class CLibretroEnvironment;
+
   class CButtonMapper
   {
-  private:
+  public:
     CButtonMapper(void);
 
-  public:
-    static CButtonMapper& Get(void);
-
-    bool LoadButtonMap(void);
+    bool LoadButtonMap(CLibretroEnvironment& environment);
 
     libretro_device_t GetLibretroType(const std::string& strControllerId);
 

@@ -23,19 +23,13 @@ using namespace LIBRETRO;
 
 #define ADDRESS_SEPARATOR  '/'
 
-CControllerTopology& CControllerTopology::GetInstance()
-{
-  static CControllerTopology instance;
-  return instance;
-}
-
-bool CControllerTopology::LoadTopology()
+bool CControllerTopology::LoadTopology(CLibretroEnvironment& environment)
 {
   bool bSuccess = false;
 
   Clear();
 
-  std::string strFilename = CLibretroEnvironment::Get().GetResourcePath(TOPOLOGY_XML);
+  std::string strFilename = environment.GetResourcePath(TOPOLOGY_XML);
   if (strFilename.empty())
   {
     dsyslog("Could not locate controller topology \"%s\"", TOPOLOGY_XML);

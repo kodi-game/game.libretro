@@ -449,6 +449,8 @@ int main(int argc, char** argv)
   // Kodi has passed the core's name since game API 8.2.1
   const bool olderKodi = std::strcmp(scenario, "core_name_older_kodi") == 0;
   const bool testUnnamedHardcore = std::strcmp(scenario, "hardcore_unnamed_core") == 0;
+  const bool testHardcoreNextCore = std::strcmp(scenario, "hardcore_next_core") == 0;
+  const bool testLateCallbacks = std::strcmp(scenario, "callbacks_after_destroy") == 0;
   const bool testAudioThread = std::strcmp(scenario, "audio_core_thread") == 0;
   const bool testAudioCallback = std::strcmp(scenario, "audio_callback") == 0;
   const bool testAudioCallbackAtStart = std::strcmp(scenario, "audio_callback_at_start") == 0;
@@ -470,6 +472,9 @@ int main(int argc, char** argv)
   const auto environment = reinterpret_cast<bool (*)(unsigned, void*)>(
       dlsym(coreLibrary, "test_core_environment"));
   Require(environment != nullptr, "fixture environment unavailable");
+  const auto video = reinterpret_cast<void (*)(const void*, unsigned, unsigned, size_t)>(
+      dlsym(coreLibrary, "test_core_video"));
+  Require(video != nullptr, "fixture video unavailable");
   ReloadCoreState& core = *getCoreState();
   core.memoryMaps = testMemoryMap;
   core.memoryLoad = memoryRetry || testKeptGameInfo;
@@ -481,6 +486,9 @@ int main(int argc, char** argv)
   core.audioThread = testAudioThread;
   core.audioCallback = testAudioCallback;
   core.audioCallbackAtStart = testAudioCallbackAtStart;
+  // RetroAchievements has hardcore rules for this emulator's options
+  if (testHardcoreNextCore)
+    core.libraryName = "Snes9x";
   slowAudioClose = testAudioThread;
   void* library = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
   if (!library)
@@ -698,7 +706,7 @@ int main(int argc, char** argv)
               "</port><port type=\"mouse\"><accepts controller=\"mouse\"/></port>"
               "</logicaltopology>");
   }
-  if (testCoreName)
+  if (testCoreName || testHardcoreNextCore)
     properties.libretro_core = "reload_libretro";
   AddonToKodiFuncTable_Game gameCallbacks{};
   gameCallbacks.OpenStream = OpenStream;
@@ -950,6 +958,32 @@ int main(int argc, char** argv)
     Require(!mouseButton4() && press(GAME_PORT_CONTROLLER, mouse, button4) && mouseButton4(),
             "the core must see the mouse's fourth button");
     std::puts("PASS: pad and mouse buttons aren't mixed up");
+  }
+  else if (testHardcoreNextCore)
+  {
+    retro_variable options[] = {{"snes9x_region", "Region; auto|ntsc|pal"}, {nullptr, nullptr}};
+    const auto region = [&]()
+    {
+      Require(environment(RETRO_ENVIRONMENT_SET_VARIABLES, options), "option registration failed");
+      Require(functions.setting_change_string(interface.addonBase, "snes9x_region", "pal") ==
+                  ADDON_STATUS_OK,
+              "setting change failed");
+      retro_variable value{"snes9x_region", nullptr};
+      Require(environment(RETRO_ENVIRONMENT_GET_VARIABLE, &value) && value.value != nullptr,
+              "option lookup failed");
+      return std::string(value.value);
+    };
+    Require(gameFunctions.RCSetHardcoreEnabled(&game, true) == GAME_ERROR_NO_ERROR,
+            "hardcore must be accepted for a named core");
+    Require(region() == "auto", "hardcore must hold back a value it doesn't allow");
+
+    // Kodi only sends the modes to a signed-in player, so the next core is
+    // told nothing about hardcore after signing out
+    recreate();
+    Require(gameFunctions.SetRetroAchievementsCredentials(&game, "", "") == GAME_ERROR_NO_ERROR,
+            "signing out failed");
+    Require(region() == "pal", "the previous core's hardcore mode held a setting back");
+    std::printf("PASS: %s\n", scenario);
   }
   else if (testVfs)
   {
@@ -1777,6 +1811,18 @@ int main(int argc, char** argv)
     }
   }
   functions.destroy(interface.addonBase);
+  if (testLateCallbacks)
+  {
+    // A core's own threads can call it after retro_deinit()
+    const char* directory = nullptr;
+    Require(!environment(RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY, &directory),
+            "a destroyed instance answered the core");
+    const unsigned int packets = videoPackets;
+    const uint16_t frame[4]{};
+    video(frame, 2, 2, 4);
+    Require(videoPackets == packets, "a destroyed instance took a frame");
+    std::printf("PASS: %s\n", scenario);
+  }
   if (testContentOverride)
   {
     Require(core.persistentDataAtDeinit, "persistent game data must last until retro_deinit() returns");

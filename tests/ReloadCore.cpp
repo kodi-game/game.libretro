@@ -70,6 +70,10 @@ extern "C"
 {
 ReloadCoreState* test_core_state() { return &state; }
 bool test_core_environment(unsigned command, void* data) { return environment(command, data); }
+void test_core_video(const void* data, unsigned width, unsigned height, size_t pitch)
+{
+  video(data, width, height, pitch);
+}
 void retro_set_environment(retro_environment_t callback)
 {
   environment = callback;
@@ -119,7 +123,7 @@ void retro_deinit()
 unsigned retro_api_version() { return RETRO_API_VERSION; }
 void retro_get_system_info(retro_system_info* info)
 {
-  *info = {"Reload test", "1", "test", !state.memoryLoad, false};
+  *info = {state.libraryName, "1", "test", !state.memoryLoad, false};
 }
 void retro_get_system_av_info(retro_system_av_info* info)
 {

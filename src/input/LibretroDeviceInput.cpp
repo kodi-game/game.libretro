@@ -9,7 +9,6 @@
 #include "LibretroDevice.h"
 #include "ButtonMapper.h"
 #include "libretro/ClientBridge.h"
-#include "libretro/LibretroEnvironment.h"
 #include "libretro/LibretroTranslator.h"
 #include "libretro-common/libretro.h"
 #include "log/Log.h"
@@ -26,9 +25,12 @@ using namespace LIBRETRO;
 
 #define ANALOG_DIGITAL_THRESHHOLD  0.5f
 
-CLibretroDeviceInput::CLibretroDeviceInput(const std::string &controllerId)
+CLibretroDeviceInput::CLibretroDeviceInput(const std::string &controllerId,
+                                           CButtonMapper& buttonMapper,
+                                           CClientBridge& clientBridge)
+  : m_buttonMapper(buttonMapper), m_clientBridge(clientBridge)
 {
-  unsigned int type = CButtonMapper::Get().GetLibretroType(controllerId);
+  unsigned int type = m_buttonMapper.GetLibretroType(controllerId);
 
   switch (type)
   {
@@ -189,7 +191,7 @@ bool CLibretroDeviceInput::InputEvent(const game_input_event& event)
   const std::string strControllerId = event.controller_id ? event.controller_id : "";
   const std::string strFeatureName = event.feature_name ? event.feature_name : "";
 
-  int index = CButtonMapper::Get().GetLibretroIndex(strControllerId, strFeatureName);
+  int index = m_buttonMapper.GetLibretroIndex(strControllerId, strFeatureName);
 
   // Say where a feature ended up, once, the first time it is actually pressed.
   // Naming the libretro constant rather than the index, which on its own says
@@ -198,7 +200,7 @@ bool CLibretroDeviceInput::InputEvent(const game_input_event& event)
       m_reportedFeatures.insert(strControllerId + "/" + strFeatureName).second)
   {
     const libretro_device_t device =
-        CButtonMapper::Get().GetLibretroDevice(strControllerId, strFeatureName);
+        m_buttonMapper.GetLibretroDevice(strControllerId, strFeatureName);
     const std::string featureId = LibretroTranslator::GetFeatureId(device, index);
 
     if (!featureId.empty())
@@ -237,10 +239,10 @@ bool CLibretroDeviceInput::InputEvent(const game_input_event& event)
 
       case GAME_INPUT_EVENT_AXIS:
       {
-        const int axisId = CButtonMapper::Get().GetAxisID(strControllerId, strFeatureName);
+        const int axisId = m_buttonMapper.GetAxisID(strControllerId, strFeatureName);
         if (axisId >= 0)
         {
-          const libretro_device_t deviceType = CButtonMapper::Get().GetLibretroDevice(strControllerId, strFeatureName);
+          const libretro_device_t deviceType = m_buttonMapper.GetLibretroDevice(strControllerId, strFeatureName);
           switch (deviceType)
           {
           case RETRO_DEVICE_ANALOG:
@@ -349,22 +351,18 @@ void CLibretroDeviceInput::SendKeyEvent(const std::string &controllerId,
                                         const game_key_event &keyEvent)
 {
   // Report key to client
-  CClientBridge* clientBridge = CLibretroEnvironment::Get().GetClientBridge();
-  if (clientBridge)
-  {
-    const bool down = keyEvent.pressed;
-    const retro_key keycode = static_cast<retro_key>(keyIndex);
-    const uint32_t character = keyEvent.unicode;
-    const retro_mod key_modifiers = LibretroTranslator::GetKeyModifiers(keyEvent.modifiers);
-    std::string retroKey = LibretroTranslator::GetFeatureName(RETRO_DEVICE_KEYBOARD, 0, keycode);
+  const bool down = keyEvent.pressed;
+  const retro_key keycode = static_cast<retro_key>(keyIndex);
+  const uint32_t character = keyEvent.unicode;
+  const retro_mod key_modifiers = LibretroTranslator::GetKeyModifiers(keyEvent.modifiers);
+  std::string retroKey = LibretroTranslator::GetFeatureName(RETRO_DEVICE_KEYBOARD, 0, keycode);
 
-    dsyslog("Controller \"%s\" key \"%s\" (%s) modifier 0x%08x: %s",
-        controllerId.c_str(),
-        feature.c_str(),
-        retroKey.c_str(),
-        keyEvent.modifiers,
-        down ? "down" : "up");
+  dsyslog("Controller \"%s\" key \"%s\" (%s) modifier 0x%08x: %s",
+      controllerId.c_str(),
+      feature.c_str(),
+      retroKey.c_str(),
+      keyEvent.modifiers,
+      down ? "down" : "up");
 
-    clientBridge->KeyboardEvent(down, keycode, character, key_modifiers);
-  }
+  m_clientBridge.KeyboardEvent(down, keycode, character, key_modifiers);
 }
